@@ -5327,6 +5327,16 @@ function codeAppearsInTitle(code, title){
   if(!c) return false;
   const t = String(title||'').toLowerCase();
   if(t.includes(c)) return true;
+  // เทียบแบบไม่สนขีด/ช่องว่างในรหัส เช่น รหัสในระบบ "Y-777" แต่ชื่อบน Shopee เขียน "Y777" (หรือกลับกัน "Y 777")
+  // ต้องมีขอบเขตคำทั้งหน้าและหลัง (ไม่ใช่ตัวอักษร/ตัวเลขอื่นติดอยู่) กัน "Y-77" ไปจับ "Y777" โดยบังเอิญ
+  const flexRe = (s, trailingBoundary)=>{
+    const chars = s.replace(/[\s\-_.\/]+/g,'').split('');
+    if(!chars.length) return null;
+    const body = chars.map(ch=>ch.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('[\\s\\-_]*');
+    return new RegExp('(^|[^0-9a-z])' + body + (trailingBoundary ? '(?![0-9a-z])' : '(?![0-9a-z])'));
+  };
+  const reFull = flexRe(c);
+  if(reFull && reFull.test(t)) return true;
   if(/\d$/.test(c)){
     const short = c.slice(0, -1);
     if(short){
