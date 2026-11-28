@@ -628,7 +628,8 @@
         </div>
       </div>
 
-      <input type="text" id="productFilter" placeholder="ค้นหาสินค้า..." style="margin-top:14px;margin-bottom:0;" oninput="renderProductList()">
+      <div class="chip-row" id="stockLocChips" style="margin-top:14px;"></div>
+      <input type="text" id="productFilter" placeholder="ค้นหาสินค้า..." style="margin-top:10px;margin-bottom:0;" oninput="renderProductList()">
     </div>
     <div id="productList"></div>
   </section>
@@ -3725,6 +3726,8 @@ function refreshCategoryBrandDatalists(){
   if(catEl) catEl.innerHTML = categories.map(c => `<option value="${escapeAttr(c)}">`).join('');
   if(brandEl) brandEl.innerHTML = brands.map(b => `<option value="${escapeAttr(b)}">`).join('');
 }
+let stockLocView = 'all';
+function setStockLocView(k){ stockLocView = k; renderProductList(); }
 function renderProductList(){
   refreshCategoryBrandDatalists();
   const filter = (document.getElementById('productFilter').value || '').toLowerCase();
@@ -3756,11 +3759,27 @@ function renderProductList(){
     return filterTokens.every(tok => haystack.includes(tok));
   });
   const el = document.getElementById('productList');
-  if(filtered.length===0){ el.innerHTML = '<div class="empty">📦<br>ยังไม่มีสินค้า</div>'; return; }
+  // ตัวกรองที่เก็บ: ทั้งหมด / บ้าน / ตลาด (นับเฉพาะรายการที่มีของที่ที่เลือกอยู่)
+  const hasHome = p => typeof p.stock === 'number' && p.stock > 0;
+  const hasMkt  = p => typeof p.stockMarket === 'number' && p.stockMarket > 0;
+  const chipsEl = document.getElementById('stockLocChips');
+  if(chipsEl){
+    const nAll = filtered.length, nHome = filtered.filter(hasHome).length, nMkt = filtered.filter(hasMkt).length;
+    const mk = (k, label, n) => `<button type="button" class="chip${stockLocView===k?' active':''}" onclick="setStockLocView('${k}')">${label} <span class="chip-sub">(${n})</span></button>`;
+    chipsEl.innerHTML = mk('all','ทั้งหมด',nAll) + mk('home','🏠 บ้าน',nHome) + mk('market','🏪 ตลาด',nMkt);
+  }
+  const locFiltered = stockLocView === 'home' ? filtered.filter(hasHome) : stockLocView === 'market' ? filtered.filter(hasMkt) : filtered;
+  if(locFiltered.length===0){
+    el.innerHTML = stockLocView === 'market' && filtered.length
+      ? '<div class="empty">🏪<br>ที่ตลาดยังไม่มีสต็อก<br><span class="muted" style="font-size:12px;">กดปุ่ม "ย้ายสต็อก" ที่การ์ดสินค้า (ดูในแท็บ ทั้งหมด) หรือรับสินค้าเข้าตลาดที่แท็บซื้อเข้า</span></div>'
+      : stockLocView === 'home' && filtered.length ? '<div class="empty">🏠<br>ที่บ้านไม่มีสต็อกเหลือ</div>'
+      : '<div class="empty">📦<br>ยังไม่มีสินค้า</div>';
+    return;
+  }
 
-  const groups = groupProducts(filtered).sort((a,b)=>(a.name||'').localeCompare(b.name||'','th'));
+  const groups = groupProducts(locFiltered).sort((a,b)=>(a.name||'').localeCompare(b.name||'','th'));
   lastRenderedGroups = groups; // flat: หนึ่งรายการ = หนึ่ง (ชื่อ+รุ่น+สี) เหมือนเดิม ฟังก์ชันเครื่องมือกลุ่มทั้งหมดยังอ้างอิง index นี้
-  const autoOpen = !!filter; // ถ้ากำลังค้นหาอยู่ ให้กางออกให้เห็นเลย
+  const autoOpen = !!filter || stockLocView !== 'all'; // ถ้ากำลังค้นหาอยู่ ให้กางออกให้เห็นเลย
 
   // จัดกลุ่มซ้อนอีกชั้นตาม "ชื่อสินค้า" เฉยๆ เพื่อไม่ให้ต้องเห็นทุกรุ่น/สี/เบอร์พร้อมกันทีเดียว
   const nameMap = {};
