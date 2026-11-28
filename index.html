@@ -245,6 +245,12 @@
   .stock-val-out{color:var(--danger);}
   .stock-val-low{color:#C7861A;}
   .sku-barcode-line{font-size:12px;color:var(--muted);margin:-4px 0 10px;}
+  .bc-line{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:var(--fill);border:1px dashed var(--border);border-radius:10px;padding:8px 10px;margin:-2px 0 10px;font:inherit;font-size:13px;color:var(--text);cursor:pointer;}
+  .bc-line .bc-ic{font-size:16px;flex:0 0 auto;}
+  .bc-line .bc-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums;}
+  .bc-line .bc-act{flex:0 0 auto;color:var(--primary,#0a66c2);font-weight:600;font-size:12px;}
+  .bc-line.empty{border-color:#f0b429;background:#fffbeb;}
+  .bc-line.empty .bc-val{color:#b45309;}
   .sku-thumb{width:36px;height:36px;object-fit:cover;border-radius:8px;border:1px solid var(--border);flex:none;margin-right:2px;cursor:zoom-in;display:block;}
   .sku-thumb-wrap{position:relative;flex:none;margin-right:2px;line-height:0;}
   .sku-thumb-wrap .sku-thumb{margin-right:0;}
@@ -1050,6 +1056,35 @@
 
 <!-- ถ่าย/เปลี่ยนรูปสินค้าไวๆ จากไอคอนกล้องเล็กๆ บนการ์ดสต็อกโดยตรง ไม่ต้องเปิดหน้าแก้ไข -->
 <input type="file" id="quickImageFile" accept="image/*" capture="environment" style="display:none;" onchange="handleQuickImageSelect(event)">
+
+<!-- เพิ่ม/แก้ไขบาร์โค้ดของสินค้า 1 เบอร์ ตรงจากการ์ดสต็อก (ไม่ต้องเด้งไปหน้าแก้ไข) -->
+<div id="barcode-sheet-overlay" class="sheet-overlay" onclick="if(event.target===this)closeBarcodeSheet();">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h3 id="barcodeSheetTitle">บาร์โค้ด</h3>
+      <button type="button" class="sheet-close" onclick="closeBarcodeSheet()">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="muted" id="barcodeSheetSub" style="margin-bottom:12px;"></div>
+      <div class="field">
+        <label>บาร์โค้ด / QR</label>
+        <div class="btn-row">
+          <input type="text" id="bcInput" inputmode="numeric" autocomplete="off" placeholder="สแกนหรือพิมพ์เอง" onkeydown="if(event.key==='Enter'){event.preventDefault();saveBarcodeSheet();}">
+          <button type="button" class="btn btn-outline" style="flex:0 0 auto;" onclick="scanForBarcodeSheet()">สแกน</button>
+        </div>
+      </div>
+      <div class="muted" id="bcWarn" style="color:#b45309;display:none;"></div>
+    </div>
+    <div class="sheet-footer">
+      <div class="btn-row" style="margin-bottom:8px;">
+        <button type="button" class="btn btn-outline" id="bcClearBtn" onclick="clearBarcodeSheet()">ลบบาร์โค้ด</button>
+        <button type="button" class="btn btn-outline" onclick="closeBarcodeSheet()">ยกเลิก</button>
+      </div>
+      <button type="button" class="btn btn-primary btn-full" onclick="saveBarcodeSheet()">บันทึกบาร์โค้ด</button>
+    </div>
+  </div>
+</div>
 
 <!-- Batch Edit Bottom Sheet (ตั้งราคา/สต็อกหลายเบอร์ + ลบ) -->
 <div id="batch-sheet-overlay" class="sheet-overlay" onclick="if(event.target===this)closeBatchSheet();">
@@ -3071,7 +3106,7 @@ function composeAutoProductName(category, brand, code, model){
   return [category, brand, code, model].map(s => (s||'').trim()).filter(Boolean).join(' ');
 }
 // เก็บค่าชื่อล่าสุดที่ระบบเติมให้อัตโนมัติ ไว้เทียบว่าผู้ใช้พิมพ์ชื่อเองทับหรือยัง
-// (' manual' = สถานะพิเศษที่ไม่มีทางตรงกับชื่อจริง ใช้บอกว่า "ผู้ใช้แก้เองแล้ว หยุดเติมอัตโนมัติ")
+// ('manual' = สถานะพิเศษที่ไม่มีทางตรงกับชื่อจริง ใช้บอกว่า "ผู้ใช้แก้เองแล้ว หยุดเติมอัตโนมัติ")
 let pNameLastAuto = '';
 function autoFillProductName(){
   const category = document.getElementById('pCategory').value;
@@ -3269,6 +3304,79 @@ function editProduct(id){
     const el = document.getElementById('collapseAddProduct');
     if(el) el.scrollIntoView({behavior:'smooth', block:'start'});
   }, 50);
+}
+/* ===== เพิ่ม/แก้ไขบาร์โค้ดตรงจากการ์ดสต็อก ===== */
+let barcodeSheetProductId = null;
+let barcodeSheetResumeAfterScan = false;
+function openBarcodeSheet(id){
+  const p = loadProducts().find(x=>x.id===id);
+  if(!p) return;
+  barcodeSheetProductId = id;
+  const label = [p.brand, p.code, p.name].filter(Boolean).join(' ');
+  document.getElementById('barcodeSheetTitle').textContent = p.barcode ? 'แก้ไขบาร์โค้ด' : 'เพิ่มบาร์โค้ด';
+  document.getElementById('barcodeSheetSub').textContent = `${label}${p.color ? ' · '+p.color : ''} · เบอร์ ${p.size || '-'}`;
+  document.getElementById('bcInput').value = p.barcode || '';
+  document.getElementById('bcClearBtn').style.display = p.barcode ? '' : 'none';
+  document.getElementById('bcWarn').style.display = 'none';
+  document.getElementById('barcode-sheet-overlay').classList.add('open');
+  setTimeout(()=>{ const el = document.getElementById('bcInput'); if(el && !p.barcode) el.focus(); }, 80);
+}
+function closeBarcodeSheet(){
+  document.getElementById('barcode-sheet-overlay').classList.remove('open');
+  barcodeSheetProductId = null;
+  barcodeSheetResumeAfterScan = false;
+}
+function scanForBarcodeSheet(){
+  // กล้องสแกนอยู่ชั้นต่ำกว่าแผงนี้ จึงซ่อนแผงไว้ก่อน แล้วเปิดกลับพร้อมค่าที่สแกนได้
+  barcodeSheetResumeAfterScan = true;
+  document.getElementById('barcode-sheet-overlay').classList.remove('open');
+  openScanner('barcode-sheet');
+}
+function resumeBarcodeSheet(code){
+  if(!barcodeSheetResumeAfterScan || !barcodeSheetProductId) return;
+  barcodeSheetResumeAfterScan = false;
+  if(code != null) document.getElementById('bcInput').value = code;
+  document.getElementById('barcode-sheet-overlay').classList.add('open');
+}
+function saveBarcodeSheet(){
+  const id = barcodeSheetProductId;
+  if(!id) return;
+  const code = document.getElementById('bcInput').value.trim();
+  const products = loadProducts();
+  const p = products.find(x=>x.id===id);
+  if(!p){ closeBarcodeSheet(); return; }
+  if(code){
+    const dup = products.find(x=>x.id!==id && x.barcode && x.barcode===code);
+    if(dup){
+      const who = [dup.brand, dup.code, dup.name].filter(Boolean).join(' ') + (dup.color?' · '+dup.color:'') + ' เบอร์ ' + (dup.size||'-');
+      if(!confirm(`บาร์โค้ดนี้ใช้กับสินค้าอื่นอยู่แล้ว:\n${who}\n\nบันทึกซ้ำจริงไหม? (สแกนขายจะเจอแค่ตัวแรก)`)) return;
+    }
+  }
+  saveProducts(products.map(x=>x.id===id ? {...x, barcode: code} : x));
+  closeBarcodeSheet();
+  const keep = captureStockViewState();
+  renderProductList();
+  restoreStockViewState(keep);
+  toast(code ? 'บันทึกบาร์โค้ดแล้ว' : 'ลบบาร์โค้ดแล้ว');
+}
+// จำว่ากลุ่มไหนกางอยู่/เลือกเบอร์ไหนอยู่ แล้วกางกลับหลังวาดรายการใหม่ จะได้ใส่บาร์โค้ดเบอร์ถัดไปต่อได้เลย
+function captureStockViewState(){
+  const open = [...document.querySelectorAll('[id^="catgroup_"],[id^="namegroup_"]')].filter(el=>el.style.display==='block').map(el=>el.id);
+  const chips = [...document.querySelectorAll('[id^="sizeChips_"]')].map(row=>{
+    const a = row.querySelector('.chip.active');
+    return a ? { gi: row.id.replace('sizeChips_',''), pi: a.dataset.pi } : null;
+  }).filter(Boolean);
+  return { open, chips, y: window.scrollY };
+}
+function restoreStockViewState(st){
+  if(!st) return;
+  st.open.forEach(id=>{ const el = document.getElementById(id); if(el && el.style.display==='none') toggleStockGroup(id); });
+  st.chips.forEach(c=>{ if(document.getElementById('sizeChips_'+c.gi)) selectSkuChip(parseInt(c.gi), c.pi); });
+  window.scrollTo(0, st.y);
+}
+function clearBarcodeSheet(){
+  document.getElementById('bcInput').value = '';
+  saveBarcodeSheet();
 }
 function deleteProduct(id){
   if(!confirm('ลบสินค้านี้ใช่ไหม?')) return;
@@ -3735,7 +3843,12 @@ function renderSkuCardHtml(p, gi){
           <button type="button" class="btn btn-danger btn-sm" onclick="deleteProduct('${p.id}')">ลบ</button>
         </div>
       </div>
-      <div class="sku-barcode-line">${p.sku ? 'SKU: '+p.sku+' · ' : ''}${p.barcode ? 'บาร์โค้ด: '+p.barcode : '<span class="cell-warn">ไม่มีบาร์โค้ด</span>'}</div>
+      ${p.sku ? `<div class="sku-barcode-line">SKU: ${p.sku}</div>` : ''}
+      <button type="button" class="bc-line ${p.barcode ? '' : 'empty'}" onclick="openBarcodeSheet('${p.id}')">
+        <span class="bc-ic">▮▯▮</span>
+        <span class="bc-val">${p.barcode ? p.barcode : 'ยังไม่มีบาร์โค้ด'}</span>
+        <span class="bc-act">${p.barcode ? 'แก้ไข' : '+ เพิ่ม'}</span>
+      </button>
       <div class="sku-card-grid">
         <div><div class="g-label">ทุน</div><strong>${p.costPrice ? '฿'+p.costPrice : '<span class="cell-warn">ไม่มี</span>'}</strong></div>
         <div><div class="g-label">ขาย</div><strong>฿${p.price}</strong></div>
@@ -5327,16 +5440,6 @@ function codeAppearsInTitle(code, title){
   if(!c) return false;
   const t = String(title||'').toLowerCase();
   if(t.includes(c)) return true;
-  // เทียบแบบไม่สนขีด/ช่องว่างในรหัส เช่น รหัสในระบบ "Y-777" แต่ชื่อบน Shopee เขียน "Y777" (หรือกลับกัน "Y 777")
-  // ต้องมีขอบเขตคำทั้งหน้าและหลัง (ไม่ใช่ตัวอักษร/ตัวเลขอื่นติดอยู่) กัน "Y-77" ไปจับ "Y777" โดยบังเอิญ
-  const flexRe = (s, trailingBoundary)=>{
-    const chars = s.replace(/[\s\-_.\/]+/g,'').split('');
-    if(!chars.length) return null;
-    const body = chars.map(ch=>ch.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('[\\s\\-_]*');
-    return new RegExp('(^|[^0-9a-z])' + body + (trailingBoundary ? '(?![0-9a-z])' : '(?![0-9a-z])'));
-  };
-  const reFull = flexRe(c);
-  if(reFull && reFull.test(t)) return true;
   if(/\d$/.test(c)){
     const short = c.slice(0, -1);
     if(short){
@@ -7496,6 +7599,12 @@ function startScanning(cameraId){
   ).catch(err=>toast('เริ่มกล้องไม่สำเร็จ: '+err));
 }
 function onScanSuccess(code){
+  if(scanMode === 'barcode-sheet'){
+    document.getElementById('bcInput').value = code;
+    closeScanner(); // ปิดกล้องแล้วจะเปิดแผงบาร์โค้ดกลับมาเอง
+    toast('สแกนบาร์โค้ดสำเร็จ');
+    return;
+  }
   if(scanMode === 'product'){
     document.getElementById('pBarcode').value = code;
     closeScanner();
@@ -7512,6 +7621,7 @@ function onScanSuccess(code){
 }
 function closeScanner(){
   document.getElementById('scanner-modal').classList.remove('open');
+  if(barcodeSheetResumeAfterScan) resumeBarcodeSheet(null); // ปิดกล้องเอง → กลับมาที่แผงบาร์โค้ด
   if(html5QrCode){
     html5QrCode.stop().catch(()=>{}).then(()=>{ try{html5QrCode.clear();}catch(e){} });
   }
