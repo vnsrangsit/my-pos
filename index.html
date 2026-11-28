@@ -245,6 +245,9 @@
   .stock-val-out{color:var(--danger);}
   .stock-val-low{color:#C7861A;}
   .sku-barcode-line{font-size:12px;color:var(--muted);margin:-4px 0 10px;}
+  .loc-row{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border);}
+  .loc-cell{min-width:0;}
+  .loc-cell .g-label{font-size:11px;color:var(--muted);margin-bottom:3px;}
   .bc-line{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:var(--fill);border:1px dashed var(--border);border-radius:10px;padding:8px 10px;margin:-2px 0 10px;font:inherit;font-size:13px;color:var(--text);cursor:pointer;}
   .bc-line .bc-ic{font-size:16px;flex:0 0 auto;}
   .bc-line .bc-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums;}
@@ -445,7 +448,7 @@
           </div>
         </div>
         <div class="field">
-          <label>จำนวนสต็อก (เว้นว่าง = ไม่ติดตามสต็อก)</label>
+          <label>จำนวนสต็อกที่บ้าน (เว้นว่าง = ไม่ติดตามสต็อก)</label>
           <input type="number" id="pStock" placeholder="เว้นว่างได้">
         </div>
         <div class="field">
@@ -503,6 +506,10 @@
 
   <!-- ===== TAB: ซื้อเข้า (รับสินค้าเข้าสต็อก แบบพิมพ์เข้าง่ายๆ ทีละรายการ) ===== -->
   <section id="tab-purchase" class="tab-page">
+    <div class="card" style="padding:12px 16px;">
+      <label style="display:block;font-weight:600;margin-bottom:8px;">รับสินค้าเข้าที่ไหน</label>
+      <div class="chip-row" id="purchaseLocChips"></div>
+    </div>
     <div class="card">
       <h3>ค้นหาสินค้าที่จะรับเข้า</h3>
       <div class="muted" style="margin-bottom:10px;">พิมพ์ชื่อ/แบรนด์/รหัส/ชื่อเรียกอื่นของสินค้าที่ซื้อเข้ามา ถ้ามีอยู่แล้วในระบบจะเจอเลย ไม่ต้องอัปโหลดไฟล์</div>
@@ -1057,6 +1064,22 @@
 <!-- ถ่าย/เปลี่ยนรูปสินค้าไวๆ จากไอคอนกล้องเล็กๆ บนการ์ดสต็อกโดยตรง ไม่ต้องเปิดหน้าแก้ไข -->
 <input type="file" id="quickImageFile" accept="image/*" capture="environment" style="display:none;" onchange="handleQuickImageSelect(event)">
 
+<!-- ย้ายสต็อกระหว่างบ้าน ⇄ ตลาด (ยอดรวมไม่เปลี่ยน แค่ย้ายที่เก็บ) -->
+<div id="transfer-sheet-overlay" class="sheet-overlay" onclick="if(event.target===this)closeTransferSheet();">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header"><h3>ย้ายสต็อก</h3><button type="button" class="sheet-close" onclick="closeTransferSheet()">✕</button></div>
+    <div class="sheet-body">
+      <div class="muted" id="trfSub" style="margin-bottom:10px;"></div>
+      <div class="field"><label>ย้ายจาก → ไปที่</label>
+        <div class="chip-row"><button type="button" class="chip active" id="trfDirHM" onclick="setTransferDir('home')">บ้าน → ตลาด</button><button type="button" class="chip" id="trfDirMH" onclick="setTransferDir('market')">ตลาด → บ้าน</button></div></div>
+      <div class="field"><label>จำนวนที่ย้าย (คู่)</label><input type="number" id="trfQty" inputmode="numeric" min="1" step="1" placeholder="0" oninput="renderTransferPreview()"></div>
+      <div class="muted" id="trfPreview"></div>
+    </div>
+    <div class="sheet-footer"><button type="button" class="btn btn-primary btn-full" onclick="confirmTransfer()">ยืนยันย้ายสต็อก</button></div>
+  </div>
+</div>
+
 <!-- เพิ่ม/แก้ไขบาร์โค้ดของสินค้า 1 เบอร์ ตรงจากการ์ดสต็อก (ไม่ต้องเด้งไปหน้าแก้ไข) -->
 <div id="barcode-sheet-overlay" class="sheet-overlay" onclick="if(event.target===this)closeBarcodeSheet();">
   <div class="sheet">
@@ -1362,7 +1385,8 @@ function toProductRow(p){
     name: p.name, model: p.model || null, color: p.color || null, size: p.size || null, barcode: p.barcode || null,
     sku: p.sku || null, cost_price: p.costPrice || 0, price: p.price || 0,
     stock: (p.stock === null || p.stock === undefined) ? null : p.stock, image_url: p.image || null,
-    gender: p.gender || null };
+    gender: p.gender || null,
+    ...(p.stockMarket === undefined ? {} : { stock_market: p.stockMarket }) };   // สต็อกที่ตลาด (ยังไม่เคยใช้ = ไม่ส่งคอลัมน์ ไม่ต้องรัน SQL ก่อน)
 }
 function toAliasRow(a){
   return { id: a.id, owner_id: currentOwnerId, family_key: a.familyKey, alias: a.alias, created_at: a.createdAt || new Date().toISOString() };
@@ -1371,7 +1395,8 @@ function toStockTxRow(t){
   return { id: t.id, owner_id: currentOwnerId, product_id: t.productId || null, sku: t.sku || null, brand: t.brand || null,
     code: t.code || null, name: t.name || null, color: t.color || null, size: t.size || null, type: t.type,
     input_quantity: t.inputQuantity, input_unit: t.inputUnit, base_quantity: t.baseQuantity, base_unit: t.baseUnit || 'คู่',
-    stock_before: t.stockBefore, stock_after: t.stockAfter, note: t.note || null, created_at: t.timestamp };
+    stock_before: t.stockBefore, stock_after: t.stockAfter, note: t.note || null, created_at: t.timestamp,
+    ...(t.location === 'market' ? { location: 'market' } : {}) };
 }
 function toSaleRow(s){
   return { id: s.id, owner_id: currentOwnerId, total: s.total, cost: s.cost || 0, profit: s.profit || 0,
@@ -1400,7 +1425,8 @@ function fromProductRow(r){
   return { id: r.id, category: r.category || '', brand: r.brand || '', code: r.code || '', name: r.name || '',
     model: r.model || '', color: r.color || '', size: r.size || '', barcode: r.barcode || '', sku: r.sku || '',
     costPrice: r.cost_price || 0, price: r.price || 0, stock: (r.stock === null || r.stock === undefined) ? null : r.stock,
-    image: r.image_url || '', gender: r.gender || '' };
+    image: r.image_url || '', gender: r.gender || '',
+    ...((r.stock_market === null || r.stock_market === undefined) ? {} : { stockMarket: Number(r.stock_market) || 0 }) };
 }
 function fromAliasRow(r){
   return { id: r.id, familyKey: r.family_key, alias: r.alias, createdAt: r.created_at };
@@ -1409,7 +1435,8 @@ function fromStockTxRow(r){
   return { id: r.id, productId: r.product_id || null, sku: r.sku || '', brand: r.brand || '', code: r.code || '',
     name: r.name || '', color: r.color || '', size: r.size || '', type: r.type,
     inputQuantity: r.input_quantity, inputUnit: r.input_unit, baseQuantity: r.base_quantity, baseUnit: r.base_unit || 'คู่',
-    stockBefore: r.stock_before, stockAfter: r.stock_after, note: r.note || '', timestamp: r.created_at };
+    stockBefore: r.stock_before, stockAfter: r.stock_after, note: r.note || '', timestamp: r.created_at,
+    location: r.location === 'market' ? 'market' : 'home' };
 }
 function fromSaleRow(r, items){
   return { id: r.id, timestamp: r.created_at, total: r.total, cost: r.cost || 0, profit: r.profit || 0,
@@ -1563,7 +1590,7 @@ async function pollStocktakeNotifications(){
     let changed = false;
     data.forEach(row=>{
       const p = products.find(x => x.id === row.product_id);
-      if(p){ p.stock = row.stock_after; changed = true; }
+      if(p){ setLocStock(p, row.location, row.stock_after); changed = true; }
     });
     if(changed){
       localStorage.setItem(DB_KEYS.products, JSON.stringify(products));
@@ -2015,6 +2042,15 @@ const TX_TYPES = {
   ADJUSTMENT: { label: 'ปรับยอดสต็อก',   dir: 0 }, // ปรับยอด: ใช้ opts.setAbsolute หรือ opts.delta แทนทิศทางตายตัว
   DELETED:    { label: 'ลบสินค้าออกจากระบบ', dir: 0 } // บันทึกไว้ก่อนลบสินค้าจริง เพื่อให้ยังตรวจสอบย้อนกลับได้ว่าเคยมีของเท่าไหร่ก่อนลบ
 };
+/* ===== สต็อก 2 ที่: บ้าน (products.stock เดิม) / ตลาด (products.stockMarket) ===== */
+const LOC_LABEL = { home: 'บ้าน', market: 'ตลาด' };
+function locOf(x){ return x === 'market' ? 'market' : 'home'; }
+function getLocStock(p, loc){ return locOf(loc) === 'market' ? (typeof p.stockMarket === 'number' ? p.stockMarket : 0) : (typeof p.stock === 'number' ? p.stock : 0); }
+function setLocStock(p, loc, v){
+  if(locOf(loc) === 'market'){ p.stockMarket = v; if(typeof p.stock !== 'number') p.stock = 0; }   // สินค้าที่มีสต็อกตลาด ต้องถือว่าติดตามสต็อกแล้ว
+  else p.stock = v;
+}
+function totalStock(p){ return (typeof p.stock === 'number' ? p.stock : 0) + (typeof p.stockMarket === 'number' ? p.stockMarket : 0); }
 function loadStockTransactions(){ return JSON.parse(localStorage.getItem(DB_KEYS.stockTx) || '[]'); }
 // เดิมถ้า localStorage เต็ม (โควต้าเบราว์เซอร์ ~5-10MB) setItem จะ throw แบบไม่ดัก -> ทั้งฟังก์ชันพัง diffAndEnqueue ไม่ถูกเรียกเลย
 // แปลว่านอกจากบันทึกในเครื่องไม่ได้แล้ว ยังไม่ส่งขึ้น Supabase ด้วย (ข้อมูลหายทั้งคู่กลางคันตอนเช็คสต็อก) จึงต้องดักไว้แยกจากการ sync ขึ้น Supabase
@@ -2040,8 +2076,9 @@ function recordStockTransaction(products, productId, type, inputQuantity, inputU
   opts = opts || {};
   const product = products.find(p => p.id === productId);
   if(!product) return null;
+  const loc = locOf(opts.location);   // 'home' (เดิม) | 'market'
   const baseQuantity = unitToBaseQty(inputQuantity, inputUnit || BASE_UNIT);
-  const stockBefore = (typeof product.stock === 'number') ? product.stock : 0;
+  const stockBefore = getLocStock(product, loc);
   let stockAfter;
   if(opts.setAbsolute){
     stockAfter = baseQuantity;
@@ -2052,7 +2089,7 @@ function recordStockTransaction(products, productId, type, inputQuantity, inputU
     stockAfter = stockBefore + (dir * baseQuantity);
   }
   if(stockAfter < 0) stockAfter = 0;
-  product.stock = stockAfter;
+  setLocStock(product, loc, stockAfter);
   // เติมสต็อกกลับมาแล้ว (>0) -> เลิกซ่อนจากแบนเนอร์แจ้งเตือนสินค้าหมดสต็อก เผื่อหมดอีกจะได้เตือนใหม่
   if(stockAfter > 0) clearDismissedOOS(productId);
   const tx = {
@@ -2061,12 +2098,21 @@ function recordStockTransaction(products, productId, type, inputQuantity, inputU
     name: product.name || '', color: product.color || '', size: product.size || '',
     type, inputQuantity: parseFloat(inputQuantity) || 0, inputUnit: inputUnit || BASE_UNIT,
     baseQuantity, baseUnit: BASE_UNIT,
-    stockBefore, stockAfter, note: note || ''
+    stockBefore, stockAfter, note: note || '', location: loc
   };
   const txs = loadStockTransactions();
   txs.push(tx);
   saveStockTransactions(txs);
   return tx;
+}
+// ขายออกจากสต็อก: ตัดที่ตลาดก่อน ไม่พอค่อยตัดที่บ้าน (ใช้กับบิลขายใน index.html และนำเข้าออเดอร์ Shopee)
+function recordSaleDeduct(products, productId, qty, note){
+  const p = products.find(x => x.id === productId);
+  if(!p) return;
+  const fromMarket = Math.min(getLocStock(p, 'market'), qty);
+  const rest = qty - fromMarket;
+  if(fromMarket > 0) recordStockTransaction(products, productId, 'SALE', fromMarket, BASE_UNIT, note + (rest > 0 ? ' (ส่วนที่ตัดจากตลาด)' : ''), { location: 'market' });
+  if(rest > 0 || fromMarket === 0) recordStockTransaction(products, productId, 'SALE', rest > 0 ? rest : qty, BASE_UNIT, note + (fromMarket > 0 ? ' (ส่วนที่ตัดจากบ้าน)' : ''));
 }
 // บันทึกประวัติ "ลบสินค้า" ก่อนลบจริง ให้ยังตรวจสอบย้อนกลับได้ว่าตอนลบเหลือสต็อกอยู่เท่าไหร่ (เรียกก่อน saveProducts ที่ตัดสินค้าออก)
 // ids: array ของ product id ที่กำลังจะลบ, reason: ข้อความเหตุผล เช่น "ลบสินค้าทั้งกลุ่ม"
@@ -2325,7 +2371,7 @@ function switchTab(id){
   });
   document.getElementById('container').classList.toggle('with-sticky-bar', !!TAB_STICKY_BAR[id]);
   if(id === 'tab-sell'){ renderSalesList(); renderOutOfStockBanner(); }
-  if(id === 'tab-purchase'){ renderPurchaseCart(); document.getElementById('purchaseEntryCard').style.display='none'; document.getElementById('purchaseNewProductCard').style.display='none'; }
+  if(id === 'tab-purchase'){ renderPurchaseLocChips(); renderPurchaseCart(); document.getElementById('purchaseEntryCard').style.display='none'; document.getElementById('purchaseNewProductCard').style.display='none'; }
   if(id === 'tab-stock'){ renderProductList(); const th = document.getElementById('lowStockThresholdInput'); if(th) th.value = loadLowStockThreshold(); }
   if(id === 'tab-dashboard') renderDashboard();
   window.scrollTo({top:0});
@@ -2354,7 +2400,7 @@ function clearDismissedOOS(productId){
 }
 function getUndismissedOutOfStock(){
   const dismissedIds = new Set(loadDismissedOOS().map(d => d.productId));
-  return loadProducts().filter(p => typeof p.stock === 'number' && p.stock <= 0 && !dismissedIds.has(p.id));
+  return loadProducts().filter(p => typeof p.stock === 'number' && totalStock(p) <= 0 && !dismissedIds.has(p.id));
 }
 function renderOutOfStockBanner(){
   const el = document.getElementById('outOfStockBanner');
@@ -2362,7 +2408,7 @@ function renderOutOfStockBanner(){
   const threshold = loadLowStockThreshold();
   const tracked = loadProducts().filter(p => typeof p.stock === 'number');
   const outOfStock = getUndismissedOutOfStock();
-  const lowStock = tracked.filter(p => p.stock > 0 && p.stock <= threshold);
+  const lowStock = tracked.filter(p => totalStock(p) > 0 && totalStock(p) <= threshold);
   if(outOfStock.length === 0 && lowStock.length === 0){ el.innerHTML = ''; return; }
   let html = '';
   if(outOfStock.length){
@@ -2375,7 +2421,7 @@ function renderOutOfStockBanner(){
     </div>`;
   }
   if(lowStock.length){
-    const names = lowStock.map(p => `${nameWithSpec(p)} (เหลือ ${p.stock})`);
+    const names = lowStock.map(p => `${nameWithSpec(p)} (เหลือ ${totalStock(p)})`);
     const preview = names.slice(0, 4).join(', ') + (names.length > 4 ? ` และอีก ${names.length - 4} รายการ` : '');
     html += `
     <div class="alert-banner" style="cursor:pointer;margin-bottom:16px;background:var(--warning-tint,#FFF4E0);color:var(--warning,#B8791A);" onclick="switchTab('tab-stock')">
@@ -2616,7 +2662,7 @@ function findSimilarProductByAlias(name, model, color, size){
 /* ============ CART (build up, checkout together) ============ */
 function addToCart(product, qty=1){
   if(!product) return;
-  if(product.stock !== undefined && product.stock !== null && product.stock <= 0){
+  if(product.stock !== undefined && product.stock !== null && totalStock(product) <= 0){
     toast(`"${composeDisplayName(product.name, product.model, product.color, product.size)}" สินค้าหมด`);
   }
   const displayName = composeDisplayName(product.name, product.model, product.color, product.size);
@@ -2794,7 +2840,14 @@ function renderPurchaseCart(){
     `).join('');
   }
   const btn = document.getElementById('purchaseSaveBtn');
-  if(btn) btn.textContent = `บันทึกรับเข้าทั้งหมด (${purchaseCart.length} รายการ)`;
+  if(btn) btn.textContent = `บันทึกรับเข้า${LOC_LABEL[purchaseLocation]} (${purchaseCart.length} รายการ)`;
+}
+let purchaseLocation = 'home';
+function setPurchaseLocation(loc){ purchaseLocation = locOf(loc); renderPurchaseLocChips(); renderPurchaseCart(); }
+function renderPurchaseLocChips(){
+  const el = document.getElementById('purchaseLocChips');
+  if(!el) return;
+  el.innerHTML = ['home','market'].map(l=>`<button type="button" class="chip ${purchaseLocation===l?'active':''}" onclick="setPurchaseLocation('${l}')">${LOC_LABEL[l]}</button>`).join('');
 }
 function confirmPurchaseCart(){
   if(purchaseCart.length === 0){ toast('ยังไม่มีรายการรับเข้า'); return; }
@@ -2805,12 +2858,12 @@ function confirmPurchaseCart(){
       const p = products.find(x=>x.id===c.productId);
       if(!p) return;
       if(c.cost !== null && c.cost !== undefined) p.costPrice = c.cost;
-      recordStockTransaction(products, c.productId, 'PURCHASE', c.qty, c.unit, 'รับเข้าสินค้า (หน้าซื้อเข้า)');
+      recordStockTransaction(products, c.productId, 'PURCHASE', c.qty, c.unit, `รับเข้าสินค้า (หน้าซื้อเข้า) → ${LOC_LABEL[purchaseLocation]}`, { location: purchaseLocation });
       updateCount++;
     } else if(c.type === 'new'){
       const newProduct = { id: uid(), ...c.newProduct, stock: null };
       products.push(newProduct);
-      recordStockTransaction(products, newProduct.id, 'PURCHASE', c.qty, c.unit, 'รับเข้าสินค้าใหม่ครั้งแรก (หน้าซื้อเข้า)');
+      recordStockTransaction(products, newProduct.id, 'PURCHASE', c.qty, c.unit, `รับเข้าสินค้าใหม่ครั้งแรก (หน้าซื้อเข้า) → ${LOC_LABEL[purchaseLocation]}`, { location: purchaseLocation });
       newCount++;
     }
   });
@@ -2833,7 +2886,7 @@ function checkout(){
     const costPrice = p ? (p.costPrice||0) : 0;
     costTotal += costPrice * c.qty;
     // ขายของ = บันทึก Stock Transaction ประเภท SALE ทุกครั้ง (ไม่ตัดสต็อกตรงๆ อีกต่อไป) เพื่อให้ประวัติครบและตรวจสอบย้อนกลับได้
-    if(p) recordStockTransaction(products, p.id, 'SALE', c.qty, BASE_UNIT, `ขายจากบิล ${saleId}`);
+    if(p) recordSaleDeduct(products, p.id, c.qty, `ขายจากบิล ${saleId}`);
     return { productId:c.productId, name:c.name, price:c.price, costPrice, qty:c.qty };
   });
   saveProducts(products);
@@ -2870,7 +2923,7 @@ function instantSell(name, model, color, size, qty, price){
     autoCreated = true;
   } else if(typeof product.stock === 'number'){
     // สินค้าเดิมที่ติดตามสต็อกอยู่แล้ว -> บันทึก Stock Transaction ประเภท SALE (สินค้าที่เพิ่งสร้างใหม่จากเสียงยังไม่ติดตามสต็อก จึงไม่บันทึก)
-    recordStockTransaction(products, product.id, 'SALE', qty, BASE_UNIT, `ขายด้วยเสียงจากบิล ${saleId}`);
+    recordSaleDeduct(products, product.id, qty, `ขายด้วยเสียงจากบิล ${saleId}`);
   }
   saveProducts(products);
 
@@ -3305,6 +3358,55 @@ function editProduct(id){
     if(el) el.scrollIntoView({behavior:'smooth', block:'start'});
   }, 50);
 }
+/* ===== ย้ายสต็อกบ้าน ⇄ ตลาด ===== */
+let transferState = null;
+function openTransferSheet(id){
+  const p = loadProducts().find(x=>x.id===id);
+  if(!p) return;
+  transferState = { id, from: 'home' };
+  document.getElementById('trfSub').textContent = composeDisplayName(p.name, p.model, p.color, p.size);
+  document.getElementById('trfQty').value = '';
+  setTransferDir('home');
+  document.getElementById('transfer-sheet-overlay').classList.add('open');
+  setTimeout(()=>document.getElementById('trfQty').focus(), 80);
+}
+function closeTransferSheet(){ document.getElementById('transfer-sheet-overlay').classList.remove('open'); transferState = null; }
+function setTransferDir(from){
+  if(!transferState) return;
+  transferState.from = locOf(from);
+  document.getElementById('trfDirHM').classList.toggle('active', transferState.from === 'home');
+  document.getElementById('trfDirMH').classList.toggle('active', transferState.from === 'market');
+  renderTransferPreview();
+}
+function renderTransferPreview(){
+  if(!transferState) return;
+  const p = loadProducts().find(x=>x.id===transferState.id);
+  if(!p) return;
+  const from = transferState.from, to = from === 'home' ? 'market' : 'home';
+  const qty = parseInt(document.getElementById('trfQty').value, 10) || 0;
+  const a = getLocStock(p, from), b = getLocStock(p, to);
+  document.getElementById('trfPreview').innerHTML =
+    `${LOC_LABEL[from]}: ${a} → <b>${Math.max(0, a - qty)}</b> คู่ · ${LOC_LABEL[to]}: ${b} → <b>${b + qty}</b> คู่` + (qty > a ? `<div style="color:var(--danger);margin-top:4px;">${LOC_LABEL[from]}มีแค่ ${a} คู่ ย้ายเกินไม่ได้</div>` : '');
+}
+function confirmTransfer(){
+  if(!transferState) return;
+  const qty = parseInt(document.getElementById('trfQty').value, 10);
+  if(!qty || qty <= 0){ toast('กรุณากรอกจำนวนที่ย้าย'); return; }
+  const products = loadProducts();
+  const p = products.find(x=>x.id===transferState.id);
+  if(!p) return;
+  const from = transferState.from, to = from === 'home' ? 'market' : 'home';
+  if(qty > getLocStock(p, from)){ toast(`${LOC_LABEL[from]}มีไม่พอ`); return; }
+  const note = `ย้ายสต็อก ${LOC_LABEL[from]} → ${LOC_LABEL[to]}`;
+  recordStockTransaction(products, p.id, 'ADJUSTMENT', qty, BASE_UNIT, note, { delta: -qty, location: from });
+  recordStockTransaction(products, p.id, 'ADJUSTMENT', qty, BASE_UNIT, note, { delta: qty, location: to });
+  saveProducts(products);
+  const keep = captureStockViewState();
+  closeTransferSheet();
+  renderProductList();
+  restoreStockViewState(keep);
+  toast(`ย้าย ${qty} คู่ ${LOC_LABEL[from]} → ${LOC_LABEL[to]} แล้ว`);
+}
 /* ===== เพิ่ม/แก้ไขบาร์โค้ดตรงจากการ์ดสต็อก ===== */
 let barcodeSheetProductId = null;
 let barcodeSheetResumeAfterScan = false;
@@ -3465,18 +3567,18 @@ function renderPriceCalc(){
   }
 }
 
-function adjustStockStep(id, delta){
+function adjustStockStep(id, delta, loc){
   const products = loadProducts();
   const p = products.find(x=>x.id===id);
   if(!p) return;
-  const current = (typeof p.stock === 'number') ? p.stock : 0;
+  const current = getLocStock(p, loc);
   const newQty = Math.max(0, current + delta);
-  recordStockTransaction(products, id, 'ADJUSTMENT', newQty, BASE_UNIT, 'ปรับสต็อกทีละ 1 จากหน้าสต็อค', { setAbsolute: true });
+  recordStockTransaction(products, id, 'ADJUSTMENT', newQty, BASE_UNIT, `ปรับสต็อก${locOf(loc)==='market'?'ตลาด':''}ทีละ 1 จากหน้าสต็อค`, { setAbsolute: true, location: loc });
   saveProducts(products);
   renderProductList();
 }
 // พิมพ์เลขใหม่ตรงๆ ในช่องกลางของตัวปรับสต็อก +/- ได้เลย (เผื่อต้องเปลี่ยนเยอะ เช่น หลังนับสต็อกจริงแล้วต่างจากเดิมมาก)
-function setStockValueDirect(id, value){
+function setStockValueDirect(id, value, loc){
   const products = loadProducts();
   const p = products.find(x=>x.id===id);
   if(!p) return;
@@ -3487,7 +3589,7 @@ function setStockValueDirect(id, value){
     renderProductList(); // รีเซ็ตช่องกลับเป็นค่าเดิม เพราะค่าที่พิมพ์ไม่ถูกต้อง
     return;
   }
-  recordStockTransaction(products, id, 'ADJUSTMENT', newQty, BASE_UNIT, 'แก้ไขจำนวนสต็อกจากหน้าสต็อคโดยตรง', { setAbsolute: true });
+  recordStockTransaction(products, id, 'ADJUSTMENT', newQty, BASE_UNIT, `แก้ไขจำนวนสต็อก${locOf(loc)==='market'?'ตลาด':''}จากหน้าสต็อคโดยตรง`, { setAbsolute: true, location: loc });
   saveProducts(products);
   renderProductList();
 }
@@ -3816,8 +3918,10 @@ function renderSkuCardHtml(p, gi){
   const tracked = !(p.stock===null || p.stock===undefined);
   const stockDisplay = tracked ? p.stock : 'ไม่ระบุ';
   // สีเตือนตามระดับสต็อก: หมด (0) = แดง, ใกล้หมด (1-3) = ส้ม, ปกติ = สีเดิม (ไม่ระบุ = สีเดิมเช่นกัน)
-  const stockCardClass = tracked ? (p.stock <= 0 ? 'stock-out' : (p.stock <= 3 ? 'stock-low' : 'stock-ok')) : '';
-  const stockValClass = tracked ? (p.stock <= 0 ? 'stock-val-out' : (p.stock <= 3 ? 'stock-val-low' : '')) : '';
+  const totStock = totalStock(p);   // สีเตือนดูจากยอดรวมบ้าน+ตลาด
+  const mkt = (typeof p.stockMarket === 'number') ? p.stockMarket : 0;
+  const stockCardClass = tracked ? (totStock <= 0 ? 'stock-out' : (totStock <= 3 ? 'stock-low' : 'stock-ok')) : '';
+  const stockValClass = tracked ? (totStock <= 0 ? 'stock-val-out' : (totStock <= 3 ? 'stock-val-low' : '')) : '';
   // ปุ่ม +/- ปรับสต็อกทีละ 1 ได้ทันทีจากการ์ด ไม่ต้องเปิด prompt/ใช้คีย์บอร์ด สำหรับปรับเล็กน้อย (เช่นเผื่อขายตกหล่น/ของเสีย 1 คู่)
   // ส่วนช่องตัวเลขตรงกลางยังพิมพ์ใหม่ได้เองตามปกติ ถ้าต้องเปลี่ยนเยอะ (เช่น หลังนับสต็อกจริงแล้วต่างจากเดิมมาก)
   const stockStepperHtml = tracked ? `
@@ -3828,7 +3932,7 @@ function renderSkuCardHtml(p, gi){
         onchange="setStockValueDirect('${p.id}', this.value)">
       <button type="button" class="stock-step-btn" onclick="adjustStockStep('${p.id}',1)" aria-label="เพิ่ม 1">+</button>
     </div>
-    ${p.stock<=0 ? '<div class="cell-warn" style="font-size:11px;margin-top:2px;">⚠️ หมดสต็อก</div>' : ''}
+    ${totStock<=0 ? '<div class="cell-warn" style="font-size:11px;margin-top:2px;">⚠️ หมดสต็อก</div>' : ''}
   ` : `
     <strong>ไม่ระบุ</strong>
     <button type="button" class="btn-link" style="font-size:11px;padding:0;display:block;" onclick="setStockValueDirect('${p.id}', 0)">เริ่มนับสต็อก</button>
@@ -3853,8 +3957,19 @@ function renderSkuCardHtml(p, gi){
         <div><div class="g-label">ทุน</div><strong>${p.costPrice ? '฿'+p.costPrice : '<span class="cell-warn">ไม่มี</span>'}</strong></div>
         <div><div class="g-label">ขาย</div><strong>฿${p.price}</strong></div>
         <div><div class="g-label">กำไร</div><strong>฿${margin.toFixed(2)}</strong></div>
-        <div><div class="g-label">สต็อก</div>${stockStepperHtml}</div>
+        <div><div class="g-label">สต็อกบ้าน</div>${stockStepperHtml}</div>
       </div>
+      ${tracked ? `
+      <div class="loc-row">
+        <div class="loc-cell"><div class="g-label">สต็อกตลาด</div>
+          <div class="stock-stepper">
+            <button type="button" class="stock-step-btn" onclick="adjustStockStep('${p.id}',-1,'market')" aria-label="ลดสต็อกตลาด 1">−</button>
+            <input type="number" inputmode="numeric" class="stock-step-input ${mkt<=0?'stock-val-low':''}" value="${mkt}" min="0" step="1"
+              onclick="event.stopPropagation()" onchange="setStockValueDirect('${p.id}', this.value, 'market')">
+            <button type="button" class="stock-step-btn" onclick="adjustStockStep('${p.id}',1,'market')" aria-label="เพิ่มสต็อกตลาด 1">+</button>
+          </div></div>
+        <button type="button" class="btn btn-outline btn-sm" onclick="openTransferSheet('${p.id}')">ย้ายสต็อก</button>
+      </div>` : ''}
     </div>`;
 }
 // รูปสินค้า + ไอคอนกล้องเล็กๆ ใช้แสดงที่หัวข้อ "ชื่อสินค้า" (ทางซ้ายของชื่อ) เป็นหลัก
@@ -5606,7 +5721,7 @@ function confirmImportOrders(){
     if(!p) return;
     const unitPrice = r.unitPrice !== null ? r.unitPrice : p.price;
     const saleId = uid();
-    recordStockTransaction(products, p.id, 'SALE', r.qty, BASE_UNIT, `ขายจาก Shopee บิล ${r.orderId}`);
+    recordSaleDeduct(products, p.id, r.qty, `ขายจาก Shopee บิล ${r.orderId}`);
     sales.push({
       id: saleId,
       timestamp: r.timestamp,
@@ -5913,6 +6028,7 @@ function freshStockTxState(){
     qty: '',
     unit: BASE_UNIT,
     note: '',
+    location: 'home',
     creatingNew: false
   };
 }
@@ -5991,7 +6107,7 @@ function stockTxPreviewText(){
   const s = stockTxState;
   const p = s.selectedProduct;
   if(!p) return '';
-  const before = (typeof p.stock === 'number') ? p.stock : 0;
+  const before = getLocStock(p, s.location);
   const qty = parseFloat(s.qty) || 0;
   const base = unitToBaseQty(qty, s.unit);
   let after, changeText;
@@ -6003,7 +6119,7 @@ function stockTxPreviewText(){
     after = Math.max(0, before + dir*base);
     changeText = `${dir>0?'+':'-'}${base} ${BASE_UNIT}`;
   }
-  return `สต็อกก่อน: ${before} ${BASE_UNIT} → หลังบันทึก: ${after} ${BASE_UNIT} (${changeText})`;
+  return `[${LOC_LABEL[locOf(s.location)]}] สต็อกก่อน: ${before} ${BASE_UNIT} → หลังบันทึก: ${after} ${BASE_UNIT} (${changeText})`;
 }
 function confirmStockTx(){
   const s = stockTxState;
@@ -6011,7 +6127,7 @@ function confirmStockTx(){
   const qty = parseFloat(s.qty);
   if(!qty || qty <= 0){ toast('กรุณากรอกจำนวนให้ถูกต้อง'); return; }
   const products = loadProducts();
-  const opts = s.type === 'ADJUSTMENT' ? { setAbsolute: true } : {};
+  const opts = s.type === 'ADJUSTMENT' ? { setAbsolute: true, location: s.location } : { location: s.location };
   const tx = recordStockTransaction(products, s.selectedProduct.id, s.type, qty, s.unit, s.note, opts);
   if(!tx){ toast('เกิดข้อผิดพลาด ไม่พบสินค้านี้แล้ว (อาจถูกลบไปแล้ว)'); return; }
   saveProducts(products);
@@ -6035,13 +6151,14 @@ function confirmCreateAndRecordTx(){
   const newProduct = { id: uid(), category, brand, code, name, model, color, size, sku:'', barcode:'', costPrice:0, price, stock: null };
   products.push(newProduct);
   saveProducts(products); // สร้างสินค้าบนคลาวด์ก่อน กันสต็อกอ้างอิงสินค้าที่ยังไม่มี (foreign key error 409)
-  const opts = stockTxState.type === 'ADJUSTMENT' ? { setAbsolute: true } : {};
+  const opts = stockTxState.type === 'ADJUSTMENT' ? { setAbsolute: true, location: stockTxState.location } : { location: stockTxState.location };
   recordStockTransaction(products, newProduct.id, stockTxState.type, qty, stockTxState.unit, stockTxState.note || 'สร้างสินค้าใหม่จากการบันทึกสต็อก', opts);
   saveProducts(products);
   renderProductList();
   closeStockTxModal();
   toast(`สร้างสินค้าใหม่ "${name}" และบันทึกสต็อกแล้ว`);
 }
+function stockTxSelectLocation(loc){ stockTxState.location = locOf(loc); renderStockTxModal(); }
 function renderStockTxModal(){
   const body = document.getElementById('stocktxBody');
   const s = stockTxState;
@@ -6052,6 +6169,10 @@ function renderStockTxModal(){
     <div class="field">
       <label>ประเภทรายการ</label>
       <div class="chip-row">${typeChips}</div>
+    </div>
+    <div class="field">
+      <label>ที่เก็บสต็อก</label>
+      <div class="chip-row">${['home','market'].map(l=>`<button type="button" class="chip ${s.location===l?'active':''}" onclick="stockTxSelectLocation('${l}')">${LOC_LABEL[l]}</button>`).join('')}</div>
     </div>
     <div class="field">
       <label>ค้นหาสินค้า (ชื่อ / แบรนด์ / รหัส / SKU / ชื่อเรียกอื่น)</label>
@@ -6268,7 +6389,7 @@ function buildTxRowHtml(t){
         <div style="margin-top:4px;">${txRowActionsHtml(t)}</div>
       </div>
       <div style="text-align:right;">
-        <div class="num">${t.stockBefore} → ${t.stockAfter} ${t.baseUnit}</div>
+        <div class="num">${t.location==='market' ? 'ตลาด ' : 'บ้าน '}${t.stockBefore} → ${t.stockAfter} ${t.baseUnit}</div>
         <div class="muted" style="font-size:12px;">${t.inputQuantity} ${t.inputUnit}</div>
       </div>
     </div>
@@ -6310,7 +6431,7 @@ function openEditAdjustmentTx(txId){
   const products = loadProducts();
   const p = products.find(pp=>pp.id===tx.productId);
   if(!p){ toast('ไม่พบสินค้านี้แล้ว (อาจถูกลบไปแล้ว)'); return; }
-  if(p.stock !== tx.stockAfter){
+  if(getLocStock(p, tx.location) !== tx.stockAfter){
     if(!confirm('สต็อกของสินค้านี้ถูกแก้ไขทับไปหลังจากรายการนี้แล้ว การแก้ไขย้อนหลังอาจทำให้สต็อกปัจจุบันคลาดเคลื่อน ต้องการแก้ไขต่อไหม?')) return;
   }
   const displayName = composeDisplayName(tx.name, '', tx.color, tx.size);
@@ -6321,7 +6442,7 @@ function openEditAdjustmentTx(txId){
   const txs = loadStockTransactions();
   const t = txs.find(x=>x.id===txId);
   const delta = newStockAfter - t.stockAfter;
-  p.stock = Math.max(0, (typeof p.stock === 'number' ? p.stock : 0) + delta);
+  setLocStock(p, t.location, Math.max(0, getLocStock(p, t.location) + delta));
   t.stockAfter = newStockAfter;
   t.baseQuantity = newStockAfter;
   t.inputQuantity = newStockAfter;
@@ -6339,13 +6460,13 @@ function cancelAdjustmentTxById(txId){
   const products = loadProducts();
   const p = products.find(pp=>pp.id===tx.productId);
   if(!p){ toast('ไม่พบสินค้านี้แล้ว (อาจถูกลบไปแล้ว)'); return; }
-  if(p.stock !== tx.stockAfter){
+  if(getLocStock(p, tx.location) !== tx.stockAfter){
     if(!confirm('สต็อกของสินค้านี้ถูกแก้ไขทับไปหลังจากรายการนี้แล้ว การย้อนกลับตอนนี้อาจทำให้สต็อกปัจจุบันคลาดเคลื่อน ต้องการยกเลิกต่อไหม?')) return;
   } else if(!confirm(`ยกเลิกรายการนี้ใช่ไหม? จะปรับสต็อกกลับเป็น ${tx.stockBefore} ${BASE_UNIT} (บันทึกเป็นรายการแก้ไขใหม่ ไม่ลบประวัติเดิมทิ้ง)`)){
     return;
   }
   recordStockTransaction(products, tx.productId, 'ADJUSTMENT', tx.stockBefore, BASE_UNIT,
-    `ยกเลิกรายการปรับสต็อกเมื่อ ${new Date(tx.timestamp).toLocaleString('th-TH')}`, { setAbsolute: true });
+    `ยกเลิกรายการปรับสต็อกเมื่อ ${new Date(tx.timestamp).toLocaleString('th-TH')}`, { setAbsolute: true, location: tx.location });
   saveProducts(products);
   refreshTxHistoryView();
   renderProductList(); renderDashboard(); renderOutOfStockBanner();
@@ -6411,13 +6532,13 @@ function saveEditPurchaseTx(){
   const products = loadProducts();
   const p = products.find(pp=>pp.id===tx.productId);
   if(p && typeof p.stock === 'number' && delta !== 0){
-    const stockBefore = p.stock;
-    p.stock = Math.max(0, stockBefore + delta);
+    const stockBefore = getLocStock(p, tx.location);
+    setLocStock(p, tx.location, Math.max(0, stockBefore + delta));
     saveProducts(products);
   }
   tx.inputQuantity = newInputQty;
   tx.baseQuantity = newBaseQty;
-  tx.stockAfter = p ? p.stock : tx.stockAfter;
+  tx.stockAfter = p ? getLocStock(p, tx.location) : tx.stockAfter;
   tx.note = (tx.note ? tx.note + ' ' : '') + `(แก้ไขจำนวนรับเข้าเป็น ${newInputQty} ${tx.inputUnit})`;
   saveStockTransactions(txs);
   closeEditPurchaseTx();
@@ -6439,7 +6560,7 @@ function cancelPurchaseTxById(txId){
   const products = loadProducts();
   const p = products.find(pp=>pp.id===tx.productId);
   if(p && typeof p.stock === 'number'){
-    recordStockTransaction(products, p.id, 'ADJUSTMENT', tx.baseQuantity, BASE_UNIT, `ยกเลิกรายการรับเข้าเดิม (${tx.inputQuantity} ${tx.inputUnit})`, { delta: -tx.baseQuantity });
+    recordStockTransaction(products, p.id, 'ADJUSTMENT', tx.baseQuantity, BASE_UNIT, `ยกเลิกรายการรับเข้าเดิม (${tx.inputQuantity} ${tx.inputUnit})`, { delta: -tx.baseQuantity, location: tx.location });
   }
   saveProducts(products);
   saveStockTransactions(txs.filter(t=>t.id!==txId));
@@ -6799,7 +6920,7 @@ function renderStockByModelReport(){
   const groupMap = {};
   const groupOrder = [];
   products.forEach(p=>{
-    const stock = (typeof p.stock === 'number') ? p.stock : 0;
+    const stock = totalStock(p);
     const brand = (p.brand||'').trim() || UNSPEC_BRAND;
     const modelLabel = (p.model||'').trim() || (p.name||'').trim() || UNSPEC_MODEL;
     const key = brand + '|||' + modelLabel;
@@ -7280,7 +7401,7 @@ function exportCSV(){
 function exportStockCSV(){
   const products = loadProducts();
   if(products.length===0){ toast('ไม่มีสินค้าให้ส่งออก'); return; }
-  const rows = [['หมวดหมู่','ยี่ห้อ','รหัส','ชื่อสินค้า','รุ่น','สี','เบอร์','SKU','บาร์โค้ด','ราคาทุน','ราคาขาย','กำไรต่อชิ้น','สต็อก']];
+  const rows = [['หมวดหมู่','ยี่ห้อ','รหัส','ชื่อสินค้า','รุ่น','สี','เบอร์','SKU','บาร์โค้ด','ราคาทุน','ราคาขาย','กำไรต่อชิ้น','สต็อกบ้าน','สต็อกตลาด']];
   products
     .slice()
     .sort((a,b)=>(a.category||'').localeCompare(b.category||'','th') || (a.brand||'').localeCompare(b.brand||'','th') || (a.name||'').localeCompare(b.name||'','th') || (a.model||'').localeCompare(b.model||'','th') || (a.color||'').localeCompare(b.color||'','th') || (a.size||'').localeCompare(b.size||'', undefined, {numeric:true}))
@@ -7290,7 +7411,8 @@ function exportStockCSV(){
         p.category || '', p.brand || '', p.code || '',
         p.name || '', p.model || '', p.color || '', p.size || '', p.sku || '', p.barcode || '',
         p.costPrice || 0, p.price || 0, margin.toFixed(2),
-        (p.stock===null || p.stock===undefined) ? 'ไม่ระบุ' : p.stock
+        (p.stock===null || p.stock===undefined) ? 'ไม่ระบุ' : p.stock,
+        (p.stock===null || p.stock===undefined) ? '' : (p.stockMarket || 0)
       ]);
     });
   const csv = rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
@@ -7351,9 +7473,9 @@ function undoLastBatchEdit(){
     const p = products.find(pp => pp.id === t.productId);
     if(!p){ skipped++; return; }
     // เช็คว่าสต็อกตัวนี้ยังตรงกับค่าที่การแก้ไขหลายเบอร์ครั้งนั้นตั้งไว้อยู่ (ยังไม่มีอะไรมาเปลี่ยนทับอีกทีหลัง) ถึงจะย้อนกลับให้ปลอดภัย
-    if(p.stock !== t.stockAfter){ skipped++; return; }
+    if(getLocStock(p, t.location) !== t.stockAfter){ skipped++; return; }
     recordStockTransaction(products, t.productId, 'ADJUSTMENT', t.stockBefore, BASE_UNIT,
-      `ยกเลิกการแก้ไขหลายเบอร์พร้อมกัน เมื่อ ${when}`, { setAbsolute: true });
+      `ยกเลิกการแก้ไขหลายเบอร์พร้อมกัน เมื่อ ${when}`, { setAbsolute: true, location: t.location });
     reverted++;
   });
   saveProducts(products);
@@ -7372,7 +7494,7 @@ function undoLastStockTx(){
   const products = loadProducts();
   const tx = recordStockTransaction(products, last.productId, 'ADJUSTMENT', last.stockBefore, BASE_UNIT,
     `ยกเลิกรายการ: ${typeLabel} ${last.inputQuantity} ${last.inputUnit} เมื่อ ${new Date(last.timestamp).toLocaleString('th-TH')}`,
-    { setAbsolute: true });
+    { setAbsolute: true, location: last.location });
   if(!tx){ toast('เกิดข้อผิดพลาด ไม่พบสินค้านี้แล้ว (อาจถูกลบไปแล้ว)'); return; }
   saveProducts(products);
   renderProductList();
