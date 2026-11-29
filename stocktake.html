@@ -2444,16 +2444,35 @@ async function stkSaveBcImage(){
     const svg = ean13Svg(v);
     const img = new Image();
     await new Promise((res, rej)=>{ img.onload = res; img.onerror = rej; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
-    const k = 3, pad = 12 * k, head = 34 * k;
+    const k = 3, pad = 10 * k, side = 8 * k, lh = 16 * k;
+    const W = img.width * k, maxW = W - side * 2;
+    const t1 = [p.brand, p.name, p.model].filter(Boolean).join(' ');
+    const t2 = [p.color ? 'สี ' + p.color : '', p.size ? 'เบอร์ ' + p.size : ''].filter(Boolean).join(' · ');
+    const m = document.createElement('canvas').getContext('2d');
+    // ตัดบรรทัดตามความกว้างจริง: ตัดที่ช่องว่างก่อน ถ้าคำเดียวยาวเกิน (ไทยไม่มีช่องว่าง) ตัดตามตัวอักษร
+    const wrap = (text, font) => {
+      m.font = font; const lines = []; let cur = '';
+      const push = ch => { if(m.measureText(cur + ch).width <= maxW){ cur += ch; } else { if(cur) lines.push(cur.trim()); cur = ch.trim() ? ch : ''; } };
+      text.split(/(\s+)/).forEach(part => {
+        if(!part) return;
+        if(m.measureText(cur + part).width <= maxW){ cur += part; return; }
+        if(m.measureText(part).width <= maxW && !/^\s+$/.test(part)){ if(cur.trim()) lines.push(cur.trim()); cur = part; return; }
+        for(const ch of Array.from(part)) push(ch);
+      });
+      if(cur.trim()) lines.push(cur.trim());
+      return lines;
+    };
+    const f1 = `bold ${13*k}px sans-serif`, f2 = `${12*k}px sans-serif`;
+    const l1 = wrap(t1, f1), l2 = wrap(t2, f2);
+    const head = (l1.length + l2.length) * lh + 6 * k;
     const c = document.createElement('canvas');
-    c.width = img.width * k; c.height = img.height * k + head + pad;
+    c.width = W; c.height = img.height * k + head + pad;
     const g = c.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-    g.fillStyle = '#000'; g.textAlign = 'center'; g.font = `bold ${13*k}px sans-serif`;
-    const t1 = [p.brand, p.name, p.model].filter(Boolean).join(' ').slice(0, 40);
-    const t2 = [p.color ? 'สี ' + p.color : '', p.size ? 'เบอร์ ' + p.size : ''].filter(Boolean).join(' · ');
-    g.fillText(t1, c.width / 2, 15 * k);
-    g.font = `${12*k}px sans-serif`; g.fillText(t2, c.width / 2, 30 * k);
+    g.fillStyle = '#000'; g.textAlign = 'center';
+    let y = 14 * k;
+    g.font = f1; l1.forEach(t => { g.fillText(t, W / 2, y); y += lh; });
+    g.font = f2; l2.forEach(t => { g.fillText(t, W / 2, y); y += lh; });
     g.drawImage(img, 0, head, img.width * k, img.height * k);
     const blob = await new Promise(r => c.toBlob(r, 'image/png'));
     const name = `barcode_${v}.png`;
