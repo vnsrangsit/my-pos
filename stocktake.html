@@ -159,6 +159,21 @@
   .toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:rgba(28,28,30,.92);backdrop-filter:blur(10px);color:#fff;padding:12px 20px;
     border-radius:24px;font-size:14px;z-index:100;opacity:0;transition:opacity .2s;pointer-events:none;max-width:85vw;text-align:center;font-weight:600;}
   .toast.show{opacity:1;}
+  .bc-row{margin-top:16px;padding-top:14px;border-top:1px dashed var(--border,#d8dce3);}
+  .bc-label{font-size:12px;color:var(--muted,#667085);font-weight:700;margin-bottom:6px;}
+  .bc-line{display:flex;gap:8px;}
+  .bc-input{flex:1;min-width:0;padding:12px;border:1px solid var(--border,#d8dce3);border-radius:10px;font:inherit;font-size:15px;letter-spacing:.5px;}
+  .bc-scan{flex:0 0 52px;border:0;border-radius:10px;background:var(--fill,#eef0f4);font-size:22px;}
+  .size-chip{position:relative;}
+  .size-chip .nobc{position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:#e5484d;}
+  .stk-scan{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:300;display:none;align-items:center;justify-content:center;padding:16px;}
+  .stk-scan.open{display:flex;}
+  .stk-scan-box{background:#fff;border-radius:16px;padding:14px;width:100%;max-width:380px;}
+  .stk-scan-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+  .loc-toggle{display:flex;gap:6px;margin:10px 16px 0;padding:4px;background:var(--fill,#eef0f4);border-radius:12px;}
+  .loc-toggle button{flex:1;border:0;background:transparent;padding:10px 8px;border-radius:9px;font:inherit;font-weight:700;font-size:14px;color:var(--muted,#667085);}
+  .loc-toggle button.on{background:#fff;color:var(--text,#111);box-shadow:0 1px 4px rgba(0,0,0,.15);}
+  .size-chip .oth{font-size:9.5px;line-height:1.1;color:var(--muted,#667085);margin-top:2px;font-weight:500;}
 </style>
 </head>
 <body>
@@ -181,6 +196,7 @@
     <button type="button" class="refresh-btn" id="makeReceiptBtn" title="ออกใบเสร็จจากใบปะหน้าพัสดุ" onclick="openReceiptSheet()">🧾</button>
   </div>
 
+  <div id="locToggle" class="loc-toggle"><button type="button" data-loc="home" onclick="setStkLoc('home')">🏠 สต็อกบ้าน</button><button type="button" data-loc="market" onclick="setStkLoc('market')">🏪 สต็อกตลาด</button></div>
   <div class="stock-filter-row" style="padding:8px 16px 0;display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);">
     <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
       <input type="checkbox" id="onlyInStockToggle" onchange="handleOnlyInStockToggle()">
@@ -214,6 +230,13 @@
         <button type="button" class="qty-step-btn" onclick="qtyStep(1)">+</button>
       </div>
       <div class="qty-diff" id="qtyDiffText"></div>
+      <div class="bc-row">
+        <div class="bc-label">บาร์โค้ด</div>
+        <div class="bc-line">
+          <input type="text" id="qtyBarcode" class="bc-input" inputmode="numeric" autocomplete="off" placeholder="ยังไม่มี — พิมพ์/สแกนบาร์โค้ด">
+          <button type="button" class="bc-scan" onclick="stkOpenScan()" aria-label="สแกนบาร์โค้ด">📷</button>
+        </div>
+      </div>
     </div>
     <div class="sheet-footer">
       <button type="button" class="btn btn-outline" style="flex:1;" onclick="closeQtySheet()">ยกเลิก</button>
@@ -221,6 +244,12 @@
     </div>
   </div>
 </div>
+
+<div id="stkScanModal" class="stk-scan"><div class="stk-scan-box">
+  <div class="stk-scan-head"><strong>สแกนบาร์โค้ด</strong><button type="button" class="sheet-close" onclick="stkCloseScan()">✕</button></div>
+  <div id="stkReader"></div>
+  <div class="muted" style="font-size:12px;text-align:center;margin-top:8px;">เล็งกล้องให้เห็นบาร์โค้ดชัดๆ</div>
+</div></div>
 
 <!-- ป็อปอัพออกใบเสร็จจากใบปะหน้าพัสดุ (อัปโหลดชั่วคราวแค่ตอนอ่านข้อมูล ไม่บันทึกไฟล์เก็บไว้ที่ไหนเลย ปิดป็อปอัพ/ออกใบเสร็จเสร็จก็ลบไฟล์ออกจากหน่วยความจำทันที) -->
 <div id="receiptSheetOverlay" class="sheet-overlay" onclick="if(event.target===this)closeReceiptSheet();">
@@ -468,41 +497,61 @@ function toProductRow(p){
     name: p.name, model: p.model || null, color: p.color || null, size: p.size || null, barcode: p.barcode || null,
     sku: p.sku || null, cost_price: p.costPrice || 0, price: p.price || 0,
     stock: (p.stock === null || p.stock === undefined) ? null : p.stock, image_url: p.image || null,
-    shopee_link: p.shopeeLink || null, gender: p.gender || null };
+    shopee_link: p.shopeeLink || null, gender: p.gender || null,
+    ...((typeof p.stockMarket === 'number') ? { stock_market: p.stockMarket } : {}) };
 }
 function toStockTxRow(t){
   return { id: t.id, owner_id: currentOwnerId, product_id: t.productId || null, sku: t.sku || null, brand: t.brand || null,
     code: t.code || null, name: t.name || null, color: t.color || null, size: t.size || null, type: t.type,
     input_quantity: t.inputQuantity, input_unit: t.inputUnit, base_quantity: t.baseQuantity, base_unit: t.baseUnit || 'คู่',
-    stock_before: t.stockBefore, stock_after: t.stockAfter, note: t.note || null, created_at: t.timestamp };
+    stock_before: t.stockBefore, stock_after: t.stockAfter, note: t.note || null, created_at: t.timestamp,
+    ...(t.location === 'market' ? { location: 'market' } : {}) };
 }
 function fromProductRow(r){
   return { id: r.id, category: r.category || '', brand: r.brand || '', code: r.code || '', name: r.name || '',
     model: r.model || '', color: r.color || '', size: r.size || '', barcode: r.barcode || '', sku: r.sku || '',
     costPrice: r.cost_price || 0, price: r.price || 0, stock: (r.stock === null || r.stock === undefined) ? null : r.stock,
-    image: r.image_url || '', shopeeLink: r.shopee_link || '', gender: r.gender || '' };
+    image: r.image_url || '', shopeeLink: r.shopee_link || '', gender: r.gender || '',
+    stockMarket: (r.stock_market != null && !isNaN(+r.stock_market)) ? +r.stock_market : undefined };
 }
 function fromStockTxRow(r){
   return { id: r.id, productId: r.product_id || null, sku: r.sku || '', brand: r.brand || '', code: r.code || '',
     name: r.name || '', color: r.color || '', size: r.size || '', type: r.type,
     inputQuantity: r.input_quantity, inputUnit: r.input_unit, baseQuantity: r.base_quantity, baseUnit: r.base_unit || 'คู่',
-    stockBefore: r.stock_before, stockAfter: r.stock_after, note: r.note || '', timestamp: r.created_at };
+    stockBefore: r.stock_before, stockAfter: r.stock_after, note: r.note || '', timestamp: r.created_at, location: r.location === 'market' ? 'market' : undefined };
 }
 
 const BASE_UNIT = 'คู่';
+/* ที่เก็บสต็อก: บ้าน (products.stock) / ตลาด (products.stock_market) — เลือกที่หัวหน้าเช็คสต็อก */
+const STK_LOC_KEY = 'pos_stk_loc';
+let stkLoc = (localStorage.getItem(STK_LOC_KEY) === 'market') ? 'market' : 'home';
+function stkLocLabel(l){ return l === 'market' ? 'ตลาด' : 'บ้าน'; }
+function locQty(p, loc){ return loc === 'market' ? (typeof p.stockMarket === 'number' ? p.stockMarket : 0) : (typeof p.stock === 'number' ? p.stock : 0); }
+function totalQty(p){ return locQty(p,'home') + locQty(p,'market'); }
+function setStkLoc(l){
+  stkLoc = (l === 'market') ? 'market' : 'home';
+  localStorage.setItem(STK_LOC_KEY, stkLoc);
+  renderLocToggle(); renderGrid();
+}
+function renderLocToggle(){
+  const el = document.getElementById('locToggle'); if(!el) return;
+  el.querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.loc === stkLoc));
+}
 function recordStockTransaction(products, productId, type, inputQuantity, inputUnit, note, opts){
   opts = opts || {};
   const product = products.find(p => p.id === productId);
   if(!product) return null;
-  const stockBefore = (typeof product.stock === 'number') ? product.stock : 0;
+  const loc = opts.location === 'market' ? 'market' : 'home';
+  const stockBefore = locQty(product, loc);
   let stockAfter = opts.setAbsolute ? (parseFloat(inputQuantity)||0) : stockBefore;
   if(stockAfter < 0) stockAfter = 0;
-  product.stock = stockAfter;
-  if(stockAfter > 0) clearDismissedOOS(productId);
+  if(loc === 'market') product.stockMarket = stockAfter; else product.stock = stockAfter;
+  if(totalQty(product) > 0) clearDismissedOOS(productId);
   const tx = { id: uid(), timestamp: new Date().toISOString(), productId: product.id, sku: product.sku || '',
     brand: product.brand || '', code: product.code || '', name: product.name || '', color: product.color || '', size: product.size || '',
     type, inputQuantity: parseFloat(inputQuantity) || 0, inputUnit: inputUnit || BASE_UNIT, baseQuantity: stockAfter, baseUnit: BASE_UNIT,
     stockBefore, stockAfter, note: note || '' };
+  if(loc === 'market') tx.location = 'market';
   const txs = loadStockTransactions(); txs.push(tx); saveStockTransactions(txs);
   return tx;
 }
@@ -778,7 +827,7 @@ function renderGrid(){
   // "มีสต็อก" หมายถึงนับได้ว่ามีของจริง (stock เป็นตัวเลข > 0) — รายการที่ยังไม่เคยนับสต็อกเลย (stock เป็น null) ไม่ตัดออก
   // เพราะไม่รู้แน่ชัดว่ามีของไหม ถ้าตัดออกไปด้วยพนักงานอาจเข้าใจผิดว่าของหมดทั้งที่แค่ยังไม่เคยนับ
   if(onlyInStock){
-    filtered = filtered.filter(p => p.stock === null || p.stock === undefined || p.stock > 0);
+    filtered = filtered.filter(p => p.stock === null || p.stock === undefined || locQty(p, stkLoc) > 0);
   }
   if(filtered.length === 0){
     el.innerHTML = `<div class="empty-state">📦<br>ไม่พบสินค้า</div>`;
@@ -800,14 +849,17 @@ function renderGrid(){
     const genderBadgeHtml = g.gender ? `<span class="gender-badge gender-set">🚻 ${escapeHtml(g.gender)}</span>` : '';
     const chipsHtml = items.map(p=>{
       const tracked = !(p.stock===null || p.stock===undefined);
-      const qty = tracked ? p.stock : '-';
+      const cur = locQty(p, stkLoc), oth = locQty(p, stkLoc === 'market' ? 'home' : 'market');
+      const qty = tracked ? cur : '-';
       let cls = 'size-chip';
-      if(tracked && p.stock<=0) cls += ' qty-out';
-      else if(tracked && p.stock<=3) cls += ' qty-low';
+      if(tracked && cur<=0) cls += ' qty-out';
+      else if(tracked && cur<=3) cls += ' qty-low';
       if(changedIds.has(p.id)) cls += ' changed';
       return `<div class="${cls}" onclick="openQtySheet('${p.id}')">
         <div class="sz">${escapeHtml(p.size||'-')}</div>
         <div class="qty">${qty}</div>
+        ${p.barcode ? '' : '<span class="nobc" title="ยังไม่มีบาร์โค้ด"></span>'}
+        ${tracked ? `<div class="oth">${stkLoc==='market'?'บ้าน':'ตลาด'} ${oth}</div>` : ''}
       </div>`;
     }).join('') + `<div class="size-chip add-size-chip" onclick="openAddSizeSheet(${gi})">
         <div class="sz">＋</div>
@@ -1010,11 +1062,12 @@ function openQtySheet(productId){
   const p = loadProducts().find(x=>x.id===productId);
   if(!p) return;
   qtySheetProductId = productId;
-  const current = (typeof p.stock === 'number') ? p.stock : 0;
-  document.getElementById('qtySheetTitle').textContent = [p.name, p.model, p.color].filter(Boolean).join(' · ');
-  document.getElementById('qtyBeforeText').textContent = `เบอร์ ${p.size||'-'} · สต็อกปัจจุบัน ${current}`;
+  const current = locQty(p, stkLoc);
+  document.getElementById('qtySheetTitle').textContent = [p.name, p.model, p.color].filter(Boolean).join(' · ') + ` (${stkLocLabel(stkLoc)})`;
+  document.getElementById('qtyBeforeText').textContent = `เบอร์ ${p.size||'-'} · สต็อก${stkLocLabel(stkLoc)}ปัจจุบัน ${current}`;
   document.getElementById('qtyInput').value = current;
   document.getElementById('qtyInput').dataset.before = current;
+  document.getElementById('qtyBarcode').value = p.barcode || '';
   updateQtyDiff();
   document.getElementById('qtySheetOverlay').classList.add('open');
   setTimeout(()=>document.getElementById('qtyInput').focus(), 50);
@@ -1048,17 +1101,28 @@ function confirmQtyChange(){
   const products = loadProducts();
   const p = products.find(x=>x.id===qtySheetProductId);
   if(!p){ toast('ไม่พบสินค้านี้แล้ว'); closeQtySheet(); return; }
-  const tx = recordStockTransaction(products, qtySheetProductId, 'ADJUSTMENT', newQty, BASE_UNIT, 'ปรับจากหน้าเช็คสต็อกพนักงาน', { setAbsolute:true });
+  // บาร์โค้ด: บันทึกถ้าเปลี่ยน (เตือนถ้าซ้ำกับสินค้าอื่น)
+  const newBc = (document.getElementById('qtyBarcode').value || '').trim();
+  const bcChanged = newBc !== (p.barcode || '');
+  if(bcChanged && newBc){
+    const dup = products.find(x => x.id !== p.id && (x.barcode || '').trim() === newBc);
+    if(dup){
+      const who = [dup.name, dup.model, dup.color, dup.size ? 'เบอร์ '+dup.size : ''].filter(Boolean).join(' · ');
+      if(!confirm(`บาร์โค้ดนี้ใช้กับสินค้าอื่นอยู่แล้ว:\n${who}\n\nบันทึกซ้ำจริงไหม? (สแกนขายจะเจอแค่ตัวแรก)`)) return;
+    }
+  }
+  if(bcChanged) p.barcode = newBc;
+  const tx = recordStockTransaction(products, qtySheetProductId, 'ADJUSTMENT', newQty, BASE_UNIT, 'ปรับจากหน้าเช็คสต็อกพนักงาน' + (stkLoc==='market' ? ' (ตลาด)' : ''), { setAbsolute:true, location: stkLoc });
   saveProducts(products);
   if(newQty !== before){
     appendStocktakeLog({
       id: uid(), productId: p.id, name: p.name, model: p.model||'', color: p.color||'', size: p.size||'',
-      before, after: newQty, diff: newQty - before, timestamp: new Date().toISOString()
+      before, after: newQty, diff: newQty - before, loc: stkLoc, timestamp: new Date().toISOString()
     });
     // ตัวเลขเปลี่ยนจริง (ไม่ใช่แค่เปิดชีทแล้วกดยืนยันเลขเดิม) -> เข้าคิวรอส่งออกไป Shopee ด้วยเลย ไม่ต้องรอเทียบไฟล์ Shopee ก่อน
     queueProductForShopeeExport(p);
   }
-  toast('บันทึกแล้ว');
+  toast(bcChanged ? (newBc ? 'บันทึกแล้ว (รวมบาร์โค้ด)' : 'บันทึกแล้ว (ลบบาร์โค้ดออก)') : 'บันทึกแล้ว');
   closeQtySheet();
   renderGrid();
   renderReportBadgeCount();
@@ -2042,7 +2106,7 @@ async function fetchShopeeCompareQueue(){
     shopeeQueueRows = (data || []).map(row=>{
       if(row.status === 'queued_export') return row;
       const p = products.find(pp => pp.id === row.id);
-      return (p && typeof p.stock === 'number') ? { ...row, our_stock: p.stock } : row;
+      return (p && typeof p.stock === 'number') ? { ...row, our_stock: totalQty(p) } : row;
     });
     renderShopeeQueueResult();
   }catch(err){
@@ -2070,7 +2134,7 @@ async function queueProductForShopeeExport(product){
       id: product.id, owner_id: currentOwnerId,
       brand: product.brand || null, code: product.code || null, model: product.model || null, color: product.color || null, size: product.size || null,
       sku: product.sku || null, name: product.name || null,
-      our_stock: product.stock,
+      our_stock: totalQty(product),
       shopee_stock: existing ? existing.shopee_stock : null,
       status: 'queued_export', updated_at: new Date().toISOString()
     };
@@ -2259,7 +2323,7 @@ function renderReportBody(){
     const diffCls = e.diff > 0 ? 'diff-pos' : (e.diff < 0 ? 'diff-neg' : '');
     const diffText = e.diff > 0 ? `+${e.diff}` : String(e.diff);
     const time = new Date(e.timestamp).toLocaleTimeString('th-TH', {hour:'2-digit', minute:'2-digit'});
-    const label = [e.name, e.model, e.color].filter(Boolean).join(' · ');
+    const label = [e.name, e.model, e.color].filter(Boolean).join(' · ') + (e.loc==='market' ? ' [ตลาด]' : ' [บ้าน]');
     return `<tr><td>${escapeHtml(label)}</td><td>${escapeHtml(e.size||'-')}</td><td>${e.before}</td><td>${e.after}</td>
       <td class="${diffCls}">${diffText}</td><td>${time}</td></tr>`;
   }).join('');
@@ -2278,7 +2342,7 @@ function buildReportText(){
   const dateStr = new Date().toLocaleString('th-TH', {dateStyle:'medium', timeStyle:'short'});
   const lines = [`รายงานปรับสต็อก — ${dateStr}`, ''];
   log.forEach(e=>{
-    const label = [e.name, e.model, e.color].filter(Boolean).join(' ');
+    const label = [e.name, e.model, e.color].filter(Boolean).join(' ') + (e.loc==='market' ? ' [ตลาด]' : ' [บ้าน]');
     const diffText = e.diff > 0 ? `+${e.diff}` : String(e.diff);
     lines.push(`${label} เบอร์ ${e.size||'-'}: ${e.before} → ${e.after} (${diffText})`);
   });
@@ -2311,7 +2375,37 @@ function clearReportLog(){
 }
 
 /* ============ INIT ============ */
+/* ============ สแกนบาร์โค้ดด้วยกล้อง (โหลดไลบรารีตอนกดครั้งแรก) ============ */
+let stkQr = null;
+function stkLoadScanLib(){
+  if(window.Html5Qrcode) return Promise.resolve();
+  return new Promise((res, rej)=>{
+    const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js';
+    sc.onload = res; sc.onerror = ()=>rej(new Error('โหลดตัวสแกนไม่สำเร็จ (ต้องมีอินเทอร์เน็ต)'));
+    document.head.appendChild(sc);
+  });
+}
+async function stkOpenScan(){
+  try{
+    await stkLoadScanLib();
+    document.getElementById('stkScanModal').classList.add('open');
+    stkQr = new Html5Qrcode('stkReader');
+    await stkQr.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 250, height: 140 } },
+      (text)=>{ document.getElementById('qtyBarcode').value = String(text).trim(); stkCloseScan(); toast('สแกนสำเร็จ — กดยืนยันเพื่อบันทึก'); },
+      ()=>{});
+  }catch(err){
+    stkCloseScan();
+    toast('เปิดกล้องไม่ได้: ' + ((err && err.message) || err));
+  }
+}
+function stkCloseScan(){
+  document.getElementById('stkScanModal').classList.remove('open');
+  if(stkQr){ const q = stkQr; stkQr = null; q.stop().catch(()=>{}).then(()=>{ try{ q.clear(); }catch(e){} }); }
+}
+
 async function init(){
+  renderLocToggle();
   setStatus('loading');
   document.getElementById('onlyInStockToggle').checked = localStorage.getItem(ONLY_IN_STOCK_KEY) !== '0';
   renderReportBadgeCount();
