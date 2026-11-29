@@ -164,6 +164,10 @@
   .bc-line{display:flex;gap:8px;}
   .bc-input{flex:1;min-width:0;padding:12px;border:1px solid var(--border,#d8dce3);border-radius:10px;font:inherit;font-size:15px;letter-spacing:.5px;}
   .bc-scan{flex:0 0 52px;border:0;border-radius:10px;background:var(--fill,#eef0f4);font-size:22px;}
+  .bc-gen{width:100%;margin-top:8px;padding:11px;border:1px dashed var(--primary,#1E3A5F);border-radius:10px;background:transparent;color:var(--primary,#1E3A5F);font:inherit;font-weight:700;font-size:13.5px;}
+  .bc-preview{margin-top:10px;text-align:center;}
+  .bc-preview svg{max-width:100%;height:auto;background:#fff;}
+  .bc-preview .bc-note{font-size:11.5px;color:var(--muted,#667085);margin-top:4px;}
   .size-chip{position:relative;}
   .size-chip .nobc{position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:#e5484d;}
   .stk-scan{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:300;display:none;align-items:center;justify-content:center;padding:16px;}
@@ -233,9 +237,11 @@
       <div class="bc-row">
         <div class="bc-label">บาร์โค้ด</div>
         <div class="bc-line">
-          <input type="text" id="qtyBarcode" class="bc-input" inputmode="numeric" autocomplete="off" placeholder="ยังไม่มี — พิมพ์/สแกนบาร์โค้ด">
+          <input type="text" id="qtyBarcode" class="bc-input" inputmode="numeric" autocomplete="off" placeholder="ยังไม่มี — พิมพ์/สแกนบาร์โค้ด" oninput="stkRenderBcPreview()">
           <button type="button" class="bc-scan" onclick="stkOpenScan()" aria-label="สแกนบาร์โค้ด">📷</button>
         </div>
+        <button type="button" class="bc-gen" onclick="stkGenBarcode()">✨ ไม่มีบาร์โค้ด — สร้างให้จากชื่อ/ยี่ห้อ/รุ่น/สี/เบอร์</button>
+        <div id="bcPreview" class="bc-preview"></div>
       </div>
     </div>
     <div class="sheet-footer">
@@ -249,6 +255,7 @@
   <div class="stk-scan-head"><strong>สแกนบาร์โค้ด</strong><button type="button" class="sheet-close" onclick="stkCloseScan()">✕</button></div>
   <div id="stkReader"></div>
   <div class="muted" style="font-size:12px;text-align:center;margin-top:8px;">เล็งกล้องให้เห็นบาร์โค้ดชัดๆ</div>
+  <button type="button" class="bc-gen" style="margin-top:10px;" onclick="stkCloseScan();stkGenBarcode();">ไม่มีบาร์โค้ดบนสินค้า — สร้างให้เลย</button>
 </div></div>
 
 <!-- ป็อปอัพออกใบเสร็จจากใบปะหน้าพัสดุ (อัปโหลดชั่วคราวแค่ตอนอ่านข้อมูล ไม่บันทึกไฟล์เก็บไว้ที่ไหนเลย ปิดป็อปอัพ/ออกใบเสร็จเสร็จก็ลบไฟล์ออกจากหน่วยความจำทันที) -->
@@ -1068,6 +1075,7 @@ function openQtySheet(productId){
   document.getElementById('qtyInput').value = current;
   document.getElementById('qtyInput').dataset.before = current;
   document.getElementById('qtyBarcode').value = p.barcode || '';
+  stkRenderBcPreview();
   updateQtyDiff();
   document.getElementById('qtySheetOverlay').classList.add('open');
   setTimeout(()=>document.getElementById('qtyInput').focus(), 50);
@@ -2375,6 +2383,99 @@ function clearReportLog(){
 }
 
 /* ============ INIT ============ */
+/* ============ สร้างบาร์โค้ดเอง (EAN-13 ช่วง 2xxxxxxxxxxx = ใช้ภายในร้าน ไม่ชนกับบาร์โค้ดสินค้าจริง) ============
+   สร้างจาก ยี่ห้อ+รหัส+รุ่น+สี+เบอร์ แบบตายตัว (ข้อมูลเดิม -> ได้เลขเดิมเสมอ) ถ้าไปซ้ำกับสินค้าอื่นจะขยับเลขให้ไม่ซ้ำ */
+function ean13Check(d12){
+  let sum = 0;
+  for(let i=0;i<12;i++) sum += (+d12[i]) * (i%2===0 ? 1 : 3);
+  return String((10 - (sum % 10)) % 10);
+}
+function stkHash(str, seed){
+  let h = 2166136261 ^ seed;
+  for(let i=0;i<str.length;i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return h >>> 0;
+}
+function stkMakeBarcode(p, taken){
+  const key = [p.brand, p.code, p.name, p.model, p.color, p.size].map(v => String(v||'').trim().toLowerCase()).join('|');
+  for(let salt=0; salt<1000; salt++){
+    const n = (stkHash(key + '#' + salt, 1) * 4294967296 + stkHash(key + '#' + salt, 7)) % 100000000000; // 11 หลัก
+    const d12 = '2' + String(n).padStart(11,'0');
+    const code = d12 + ean13Check(d12);
+    if(!taken.has(code)) return code;
+  }
+  return null;
+}
+function stkGenBarcode(){
+  if(!qtySheetProductId) return;
+  const products = loadProducts();
+  const p = products.find(x => x.id === qtySheetProductId);
+  if(!p) return;
+  const input = document.getElementById('qtyBarcode');
+  const cur = (input.value || '').trim();
+  if(cur && !confirm('ช่องนี้มีบาร์โค้ดอยู่แล้ว สร้างใหม่มาแทนที่ไหม?\n(ถ้าติดสติ๊กเกอร์เลขเดิมไว้แล้ว ไม่ควรเปลี่ยน)')) return;
+  const taken = new Set(products.filter(x => x.id !== p.id).map(x => (x.barcode||'').trim()).filter(Boolean));
+  const code = stkMakeBarcode(p, taken);
+  if(!code){ toast('สร้างบาร์โค้ดไม่สำเร็จ'); return; }
+  input.value = code;
+  stkRenderBcPreview();
+  toast('สร้างบาร์โค้ดแล้ว — กดยืนยันเพื่อบันทึก');
+}
+const EAN_L = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+const EAN_G = ['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111'];
+const EAN_R = ['1110010','1100110','1101100','1000010','1011100','1001110','1010000','1000100','1001000','1110100'];
+const EAN_PARITY = ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+function ean13Svg(code){
+  let bits = '101';
+  const par = EAN_PARITY[+code[0]];
+  for(let i=1;i<=6;i++) bits += (par[i-1]==='L' ? EAN_L : EAN_G)[+code[i]];
+  bits += '01010';
+  for(let i=7;i<=12;i++) bits += EAN_R[+code[i]];
+  bits += '101';
+  const mod = 2, h = 70, q = 10, W = bits.length*mod + q*2;
+  let bars = '';
+  for(let i=0;i<bits.length;i++) if(bits[i]==='1') bars += `<rect x="${q+i*mod}" y="0" width="${mod}" height="${h}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${h+16}" width="${W}" height="${h+16}"><rect width="${W}" height="${h+16}" fill="#fff"/><g fill="#000">${bars}</g><text x="${W/2}" y="${h+13}" font-size="12" text-anchor="middle" font-family="monospace" letter-spacing="2">${code}</text></svg>`;
+}
+async function stkSaveBcImage(){
+  const v = (document.getElementById('qtyBarcode').value || '').trim();
+  const p = loadProducts().find(x => x.id === qtySheetProductId) || {};
+  if(!/^\d{13}$/.test(v)){ toast('ยังไม่มีบาร์โค้ด'); return; }
+  try{
+    const svg = ean13Svg(v);
+    const img = new Image();
+    await new Promise((res, rej)=>{ img.onload = res; img.onerror = rej; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+    const k = 3, pad = 12 * k, head = 34 * k;
+    const c = document.createElement('canvas');
+    c.width = img.width * k; c.height = img.height * k + head + pad;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#000'; g.textAlign = 'center'; g.font = `bold ${13*k}px sans-serif`;
+    const t1 = [p.brand, p.name, p.model].filter(Boolean).join(' ').slice(0, 40);
+    const t2 = [p.color ? 'สี ' + p.color : '', p.size ? 'เบอร์ ' + p.size : ''].filter(Boolean).join(' · ');
+    g.fillText(t1, c.width / 2, 15 * k);
+    g.font = `${12*k}px sans-serif`; g.fillText(t2, c.width / 2, 30 * k);
+    g.drawImage(img, 0, head, img.width * k, img.height * k);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    const name = `barcode_${v}.png`;
+    const file = new File([blob], name, { type: 'image/png' });
+    if(navigator.canShare && navigator.canShare({ files: [file] })){
+      try{ await navigator.share({ files: [file], title: name }); return; }catch(e){ if(e && e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+    toast('บันทึกรูปแล้ว');
+  }catch(err){ toast('บันทึกรูปไม่สำเร็จ: ' + ((err && err.message) || err)); }
+}
+function stkRenderBcPreview(){
+  const el = document.getElementById('bcPreview'); if(!el) return;
+  const v = (document.getElementById('qtyBarcode').value || '').trim();
+  if(/^\d{13}$/.test(v) && ean13Check(v.slice(0,12)) === v[12]){
+    el.innerHTML = ean13Svg(v) + `<button type="button" class="bc-gen" style="margin-top:8px;" onclick="stkSaveBcImage()">💾 บันทึกรูปบาร์โค้ด</button><div class="bc-note">${v[0]==='2' ? 'บาร์โค้ดที่ร้านสร้างเอง — ' : ''}บันทึกรูปไปพิมพ์สติ๊กเกอร์ติดสินค้าได้</div>`;
+  } else el.innerHTML = '';
+}
+
 /* ============ สแกนบาร์โค้ดด้วยกล้อง (โหลดไลบรารีตอนกดครั้งแรก) ============ */
 let stkQr = null;
 function stkLoadScanLib(){
@@ -2392,7 +2493,7 @@ async function stkOpenScan(){
     document.getElementById('stkScanModal').classList.add('open');
     stkQr = new Html5Qrcode('stkReader');
     await stkQr.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 250, height: 140 } },
-      (text)=>{ document.getElementById('qtyBarcode').value = String(text).trim(); stkCloseScan(); toast('สแกนสำเร็จ — กดยืนยันเพื่อบันทึก'); },
+      (text)=>{ document.getElementById('qtyBarcode').value = String(text).trim(); stkRenderBcPreview(); stkCloseScan(); toast('สแกนสำเร็จ — กดยืนยันเพื่อบันทึก'); },
       ()=>{});
   }catch(err){
     stkCloseScan();
