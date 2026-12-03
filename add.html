@@ -127,7 +127,7 @@ label.f{display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin
 /* ============ ข้อมูล: เก็บในเครื่อง (IndexedDB) แยกจากระบบอื่น ยังไม่เชื่อม Supabase / stocktake / sell ============
    โครงสร้าง: groups[] = กลุ่ม "ประเภท + สี" (มีรูป + ราคา) → models[] = รุ่น (ยี่ห้อ+รหัส) → sizes[] = เบอร์ + จำนวน */
 const DB_NAME = 'vns_addproduct', KV = 'kv';
-let state = { v: 2, groups: [], opts: { categories: [], colors: [] } };
+let state = { v: 2, groups: [], opts: { categories: [], colors: [] }, delG: {} };
 function idbOpen(){
   return new Promise((res, rej)=>{
     const rq = indexedDB.open(DB_NAME, 1);
@@ -149,7 +149,20 @@ async function idbPut(k, v){
   }catch(e){ try{ localStorage.setItem(DB_NAME+':'+k, JSON.stringify(v)); }catch(_){ toast('บันทึกในเครื่องไม่สำเร็จ (พื้นที่เต็ม?)'); } }
 }
 let saveT = null;
-function save(){ clearTimeout(saveT); saveT = setTimeout(()=>idbPut('state', state), 150); }
+function persist(){ clearTimeout(saveT); saveT = setTimeout(()=>idbPut('state', state), 150); }
+function save(){ persist(); syncSoon(); }
+const now = () => Date.now();
+const delGroup = id => { state.groups = state.groups.filter(x => x.id !== id); state.delG[id] = now(); };
+const delModel = (g, id) => { g.models = g.models.filter(x => x.id !== id); g.delM[id] = now(); };
+function normState(force){
+  const t = now();
+  if(!state.delG) state.delG = {};
+  state.groups.forEach(g => {
+    if(!g.delM) g.delM = {};
+    if(force || !g.fieldsAt) g.fieldsAt = t;
+    g.models.forEach(m => { if(force || !m.updatedAt) m.updatedAt = t; (m.sizes || []).forEach(z => { if(!z.pid) z.pid = 'p_' + uid(); }); });
+  });
+}
 /* ============ เชื่อม Supabase (โปรเจกต์เดียวกับ index / stocktake / sell) + ล็อกอิน ============ */
 const SUPABASE_URL = 'https://kulyxluhvsestfabdsfk.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt1bHl4bHVodnNlc3RmYWJkc2ZrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1OTQ3NTcsImV4cCI6MjEwMjE3MDc1N30.O079MRerrCXFIXCicsUFlCMkmmPJPHX5i_YUELGs8qU';
@@ -158,7 +171,7 @@ let sb = null, userEmail = null, authReady = false, loginErr = '', loginBusy = f
 function initSb(){
   if(sb || !window.supabase) return !!sb;
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
-  sb.auth.onAuthStateChange((_e, sess) => { const em = sess && sess.user ? sess.user.email : null; if(em !== userEmail){ userEmail = em; render(); } });
+  sb.auth.onAuthStateChange((_e, sess) => { const em = sess && sess.user ? sess.user.email : null; if(em !== userEmail){ userEmail = em; _ownerId = null; render(); if(em) syncSoon(300); } });
   return true;
 }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -170,7 +183,7 @@ function migrate(old){
     const cat = (old.categories || []).find(c => c.id === m.categoryId); if(!cat) return;
     m.colors.forEach(col => {
       let g = st.groups.find(x => x.category === cat.name && x.color === col.name && x.gender === (GENDERS.includes(cat.gender) ? cat.gender : ''));
-      if(!g){ g = { id: uid(), category: cat.name, gender: GENDERS.includes(cat.gender) ? cat.gender : '', color: col.name, price: cat.price || 0, image: col.image || '', models: [] }; st.groups.push(g); }
+      if(!g){ g = { id: uid(), category: cat.name, gender: GENDERS.includes(cat.gender) ? cat.gender : '', color: col.name, price: cat.price || 0, image: col.image || '', models: [], delM: {} }; st.groups.push(g); }
       if(!g.image && col.image) g.image = col.image;
       g.models.push({ id: uid(), brand: m.brand, code: m.code, price: (m.price != null && +m.price !== +cat.price) ? m.price : null, image: '', sizes: col.sizes.map(s => ({ ...s })) });
     });
@@ -191,7 +204,7 @@ const sizeRange = g => { const [a, b] = isKid(g) ? [18, 35] : [35, 48]; const r 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const groupById = id => state.groups.find(g => g.id === id);
-const allCats = () => [...new Set(PRESET_CATS.concat(state.opts.categories))];
+const allCats = () => [...new Set(PRESET_CATS.concat(state.opts.categories, state.groups.map(g => g.category)))];
 const allColors = () => [...new Set(PRESET_COLORS.concat(state.opts.colors, state.groups.map(g => g.color)))];
 const allBrands = () => [...new Set(state.groups.flatMap(g => g.models.map(m => m.brand)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
 const codesOfBrand = b => [...new Set(state.groups.flatMap(g => g.models.filter(m => m.brand === b).map(m => m.code)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th', { numeric: true }));
@@ -244,7 +257,7 @@ function openSheet(cfg){
   $('#ovl').classList.add('open');
   if(cfg.mount) cfg.mount();
 }
-function closeSheet(){ $('#ovl').classList.remove('open'); }
+function closeSheet(){ $('#ovl').classList.remove('open'); if(syncAgain) syncSoon(); }
 $('#ovl').addEventListener('click', e => { if(e.target.id === 'ovl') closeSheet(); });
 
 /* ============ router ============ */
@@ -300,7 +313,7 @@ function viewHome(){
     });
   }
   const nModels = gs.reduce((a, g) => a + g.models.length, 0), nSku = gs.reduce((a, g) => a + gSku(g), 0), nPairs = gs.reduce((a, g) => a + gPairs(g), 0);
-  return `<div class="hdr"><div class="tt"><h1>เพิ่มสินค้าใหม่</h1><div class="sub">${esc(userEmail.split('@')[0])}</div></div>
+  return `<div class="hdr"><div class="tt"><h1>เพิ่มสินค้าใหม่</h1><div class="sub"><span>${esc(userEmail.split('@')[0])}</span> · <span id="syncTxt" data-act="sync-now" style="cursor:pointer;">${esc(syncLabel() || '☁ …')}</span></div></div>
       <button class="ib" data-act="export" title="ส่งออก / สำรอง">⤓</button><button class="ib" data-act="logout" title="ออกจากระบบ">⎋</button></div>
     <div class="body">
       <div class="stats"><div class="stat"><b>${gs.length}</b><span>กลุ่ม (ประเภท+สี)</span></div><div class="stat"><b>${nModels}</b><span>รุ่น</span></div>
@@ -376,12 +389,12 @@ function groupSheet(g){
         const f = readForm(); if(!f) return;
         if(state.groups.some(x => x.category === f.category && (x.gender || '') === f.gender && x.color === f.color && (!g || x.id !== g.id))) return toast('มีกลุ่ม ' + f.category + ' ' + f.gender + ' สี' + f.color + ' แล้ว');
         remember(f);
-        if(isNew){ const n = { id: uid(), category: f.category, gender: f.gender, color: f.color, price: f.price, image: img, models: [] }; state.groups.push(n); save(); closeSheet(); go('g/' + n.id); toast('สร้างกลุ่มแล้ว — เพิ่มรุ่นได้เลย'); }
-        else { g.category = f.category; g.gender = f.gender; g.color = f.color; g.price = f.price; g.image = img; save(); closeSheet(); render(); toast('บันทึกแล้ว'); }
+        if(isNew){ const n = { id: uid(), category: f.category, gender: f.gender, color: f.color, price: f.price, image: img, models: [], delM: {}, fieldsAt: now() }; state.groups.push(n); save(); closeSheet(); go('g/' + n.id); toast('สร้างกลุ่มแล้ว — เพิ่มรุ่นได้เลย'); }
+        else { g.category = f.category; g.gender = f.gender; g.color = f.color; g.price = f.price; g.image = img; g.fieldsAt = now(); save(); closeSheet(); render(); toast('บันทึกแล้ว'); }
       };
       if(!isNew) $('#gDel').onclick = () => {
         if(!confirm(`ลบกลุ่ม ${g.category} · ${gLabel(g)} · ${g.color} (${g.models.length} รุ่น) จริงไหม? ย้อนกลับไม่ได้`)) return;
-        state.groups = state.groups.filter(x => x.id !== g.id); save(); closeSheet(); go(''); toast('ลบแล้ว');
+        delGroup(g.id); save(); closeSheet(); go(''); toast('ลบแล้ว');
       };
     }
   });
@@ -449,8 +462,9 @@ function modelSheet(g, m){
         const sizes = Object.keys(draft).map(s => ({ size: s, qty: draft[s] }));
         if(!sizes.length) return toast('เลือกเบอร์อย่างน้อย 1 เบอร์');
         const pv = $('#mPrice').value.trim(); const price = (pv === '' || +pv === +g.price) ? null : Math.max(0, +pv || 0);
-        if(m){ m.brand = brand; m.code = code; m.sizes = sizes; m.price = price; m.image = img; }
-        else g.models.push({ id: uid(), brand, code, price, image: img, sizes });
+        sizes.forEach(z => { const old = m && m.sizes.find(o => String(o.size) === String(z.size)); z.pid = (old && old.pid) || 'p_' + uid(); });
+        if(m){ m.brand = brand; m.code = code; m.sizes = sizes; m.price = price; m.image = img; m.updatedAt = now(); }
+        else g.models.push({ id: uid(), brand, code, price, image: img, sizes, updatedAt: now() });
         window._lastBrand = brand; save();
         if(next && !m){ render(); toast(`เพิ่ม ${brand} ${code} แล้ว (${g.models.length} รุ่น)`); modelSheet(g, null); setTimeout(() => $('#mCode').focus(), 260); }
         else { closeSheet(); render(); toast(m ? 'บันทึกแล้ว' : `เพิ่ม ${brand} ${code} แล้ว`); }
@@ -459,7 +473,7 @@ function modelSheet(g, m){
       if(isNew) $('#mSaveNext').onclick = () => commit(true);
       else $('#mDel').onclick = () => {
         if(!confirm(`ลบรุ่น ${m.brand} ${m.code} จริงไหม?`)) return;
-        g.models = g.models.filter(x => x.id !== m.id); save(); closeSheet(); render(); toast('ลบแล้ว');
+        delModel(g, m.id); save(); closeSheet(); render(); toast('ลบแล้ว');
       };
     }
   });
@@ -509,18 +523,90 @@ function exportSheet(){
             const st = Array.isArray(d.state.groups) ? d.state : (Array.isArray(d.state.models) ? migrate(d.state) : null);
             if(!st) throw 0;
             if(!confirm('ข้อมูลในเครื่องนี้จะถูกแทนที่ด้วยไฟล์สำรอง ทำต่อไหม?')) return;
-            state = st; if(!state.opts) state.opts = { categories: [], colors: [] }; save(); closeSheet(); go(''); render(); toast('กู้คืนแล้ว');
+            state = st; if(!state.opts) state.opts = { categories: [], colors: [] }; normState(true); save(); closeSheet(); go(''); render(); toast('กู้คืนแล้ว');
           }catch(e){ toast('ไฟล์ไม่ใช่ไฟล์สำรองของหน้านี้'); }
         };
         f.click();
       };
       $('#xClear').onclick = () => {
         if(!confirm('ล้างข้อมูลทั้งหมดจริงไหม? ถ้ายังไม่ได้ส่งออก/สำรอง จะกู้คืนไม่ได้')) return;
-        state = { v: 2, groups: [], opts: { categories: [], colors: [] } }; save(); closeSheet(); go(''); render(); toast('ล้างแล้ว');
+        state.groups.forEach(x => { state.delG[x.id] = now(); }); state.groups = []; save(); closeSheet(); go(''); render(); toast('ล้างแล้ว');
       };
     }
   });
 }
+
+/* ============ ซิงก์รายการค้างระหว่างเครื่อง (ตาราง add_drafts ผ่าน pos_drafts_list / pos_draft_save) ============
+   รวมข้อมูลระดับ "รุ่น": รุ่นไหนแก้ล่าสุดชนะ, ลบใช้ tombstone — สองเครื่องกรอกคนละรุ่นในกลุ่มเดียวกันไม่ทับกัน */
+let syncing = false, syncAgain = false, syncTimer = null, syncStatus = 'idle', syncNote = '', _ownerId = null;
+const sheetOpen = () => $('#ovl').classList.contains('open');
+function canon(o){ return Array.isArray(o) ? '[' + o.map(canon).join(',') + ']' : (o && typeof o === 'object') ? '{' + Object.keys(o).sort().map(k => JSON.stringify(k) + ':' + canon(o[k])).join(',') + '}' : JSON.stringify(o === undefined ? null : o); }
+const clone = o => JSON.parse(JSON.stringify(o));
+function mergeGroup(a, b){
+  const f = (b.fieldsAt || 0) > (a.fieldsAt || 0) ? b : a;
+  const delM = { ...(a.delM || {}) }; for(const k in (b.delM || {})) delM[k] = Math.max(delM[k] || 0, b.delM[k]);
+  const byId = new Map();
+  [...(a.models || []), ...(b.models || [])].forEach(m => { const c = byId.get(m.id); if(!c || (m.updatedAt || 0) > (c.updatedAt || 0)) byId.set(m.id, m); });
+  const models = [...byId.values()].filter(m => !(delM[m.id] >= (m.updatedAt || 0))).sort((x, y) => x.id < y.id ? -1 : 1).map(clone);
+  return { id: a.id, category: f.category, gender: f.gender, color: f.color, price: f.price, image: f.image, fieldsAt: f.fieldsAt || 0, delM, models };
+}
+function setSync(st, note){ syncStatus = st; syncNote = note || ''; const el = $('#syncTxt'); if(el) el.textContent = syncLabel(); }
+function syncLabel(){ return syncStatus === 'busy' ? '☁ กำลังซิงก์…' : syncStatus === 'ok' ? '☁ ซิงก์แล้ว' : syncStatus === 'err' ? '⚠ ' + syncNote : syncStatus === 'off' ? '⚠ ออฟไลน์ — เก็บในเครื่อง' : ''; }
+function syncSoon(ms){ clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms == null ? 1500 : ms); }
+async function getOwnerId(){ if(_ownerId) return _ownerId; const { data, error } = await sb.rpc('pos_owner'); if(error || !data) throw new Error('ไม่พบเจ้าของร้านของบัญชีนี้'); return (_ownerId = data); }
+async function uploadDraftImage(dataUrl){
+  const owner = await getOwnerId();
+  const blob = await (await fetch(dataUrl)).blob();
+  const key = `${owner}/drafts/${uid()}.jpg`;
+  const up = await sb.storage.from(PRODUCT_IMAGE_BUCKET).upload(key, blob, { upsert: true, contentType: 'image/jpeg' });
+  if(up.error) throw new Error('อัปโหลดรูปไม่สำเร็จ: ' + up.error.message);
+  return sb.storage.from(PRODUCT_IMAGE_BUCKET).getPublicUrl(key).data.publicUrl;
+}
+async function syncNow(){
+  if(!sb || !userEmail) return;
+  if(!navigator.onLine){ setSync('off'); return; }
+  if(syncing || sheetOpen()){ syncAgain = true; return; }
+  syncing = true; syncAgain = false; setSync('busy');
+  try{
+    const { data: list, error } = await sb.rpc('pos_drafts_list');
+    if(error) throw new Error(/pos_drafts_list/.test(error.message) ? 'ยังไม่ได้รัน add_drafts.sql' : error.message);
+    // ---- ขั้นรวมข้อมูล (ไม่มี await คั่น เพื่อไม่ทับสิ่งที่กำลังแก้) ----
+    const pushIds = new Set(), seen = new Set(); let changed = false; const tomb = new Set();
+    (list || []).forEach(r => {
+      seen.add(r.id);
+      const lg = state.groups.find(g => g.id === r.id);
+      if(r.deleted){ state.delG[r.id] = Math.max(state.delG[r.id] || 0, (r.data && r.data.deletedAt) || 1); if(lg){ state.groups = state.groups.filter(g => g.id !== r.id); changed = true; } return; }
+      if(state.delG[r.id]){ if(lg) state.groups = state.groups.filter(g => g.id !== r.id); tomb.add(r.id); return; }
+      if(!lg){ const g = mergeGroup({ id: r.id, models: [], delM: {} }, r.data); state.groups.push(g); changed = true; return; }
+      const merged = mergeGroup(lg, r.data);
+      if(canon(merged) !== canon(lg)){ state.groups[state.groups.indexOf(lg)] = merged; changed = true; }
+      if(canon(merged) !== canon(r.data)) pushIds.add(r.id);
+    });
+    state.groups.forEach(g => { if(!seen.has(g.id)) pushIds.add(g.id); });
+    Object.keys(state.delG).forEach(id => { if(!seen.has(id) || tomb.has(id)) tomb.add(id); });
+    persist(); if(changed && !sheetOpen()) render();
+    // ---- ขั้นส่งขึ้น (อัปรูปก่อน) ----
+    for(const id of pushIds){
+      const g = state.groups.find(x => x.id === id); if(!g) continue;
+      if(g.image && g.image.startsWith('data:')) g.image = await uploadDraftImage(g.image);
+      for(const m of g.models){ if(m.image && m.image.startsWith('data:')) m.image = await uploadDraftImage(m.image); }
+      const { error: e2 } = await sb.rpc('pos_draft_save', { did: g.id, d: clone(g), del: false });
+      if(e2) throw new Error(e2.message);
+    }
+    for(const id of tomb){
+      if(seen.has(id) && (list || []).find(r => r.id === id && r.deleted)) continue;   // ลบอยู่ในระบบแล้ว
+      const { error: e3 } = await sb.rpc('pos_draft_save', { did: id, d: { id, deletedAt: state.delG[id] || now() }, del: true });
+      if(e3) throw new Error(e3.message);
+    }
+    persist(); if(pushIds.size && !sheetOpen()) render();
+    setSync('ok');
+  }catch(e){ setSync('err', (e && e.message) || String(e)); }
+  finally{ syncing = false; if(syncAgain && !sheetOpen()) syncSoon(800); }
+}
+setInterval(() => { if(sb && userEmail) syncNow(); }, 20000);
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') syncSoon(300); });
+window.addEventListener('online', () => syncSoon(300));
+window.addEventListener('offline', () => setSync('off'));
 
 /* ============ ส่งขึ้นระบบ (Supabase) ============ */
 const modelReady = m => !m.sent && !!m.image && m.sizes.length > 0 && m.sizes.every(z => z.pid);
@@ -569,11 +655,14 @@ async function doSend(list, loc, progress){
     progress(done, total, `กำลังส่ง ${m.brand} ${m.code} (${g.color})…`);
     try{
       // 1) อัปโหลดรูปรุ่น
-      const blob = await (await fetch(m.image)).blob();
-      const key = `${ownerId}/${imageKey(m.brand, m.code, g.color)}`;
-      const up = await sb.storage.from(PRODUCT_IMAGE_BUCKET).upload(key, blob, { upsert: true, contentType: 'image/jpeg' });
-      if(up.error) throw new Error('อัปโหลดรูปไม่สำเร็จ: ' + up.error.message);
-      const imageUrl = sb.storage.from(PRODUCT_IMAGE_BUCKET).getPublicUrl(key).data.publicUrl + '?v=' + Date.now();
+      let imageUrl = m.image;
+      if(!/^https?:/.test(imageUrl)){     // รูปที่ยังอยู่ในเครื่อง (ยังไม่ซิงก์) → อัปขึ้นตอนนี้
+        const blob = await (await fetch(m.image)).blob();
+        const key = `${ownerId}/${imageKey(m.brand, m.code, g.color)}`;
+        const up = await sb.storage.from(PRODUCT_IMAGE_BUCKET).upload(key, blob, { upsert: true, contentType: 'image/jpeg' });
+        if(up.error) throw new Error('อัปโหลดรูปไม่สำเร็จ: ' + up.error.message);
+        imageUrl = sb.storage.from(PRODUCT_IMAGE_BUCKET).getPublicUrl(key).data.publicUrl + '?v=' + Date.now();
+      }
       // 2) ส่งแถวสินค้า (id คงที่ต่อเบอร์ ส่งซ้ำไม่ซ้อน)
       m.sizes.forEach(z => { if(!z.pid) z.pid = 'p_' + uid(); });
       const rows = m.sizes.map(z => ({ id: z.pid, category: g.category, brand: m.brand, code: m.code, name: g.category, model: '', color: g.color, size: String(z.size),
@@ -581,7 +670,7 @@ async function doSend(list, loc, progress){
       const { data, error } = await sb.rpc('pos_add_products', { rows });
       if(error) throw new Error(/pos_add_products/.test(error.message) && /not find|does not exist/.test(error.message) ? 'ยังไม่ได้รัน add_product.sql ใน Supabase' : error.message);
       skipped += (data.skipped || []).length;
-      m.sent = true; m.sentAt = new Date().toISOString(); ok++; save();
+      m.sent = true; m.sentAt = new Date().toISOString(); m.updatedAt = now(); ok++; save();
     }catch(e){ failed++; lastErr = e.message || String(e); if(/ยังไม่ได้รัน|NOT_LOGGED_IN|JWT/.test(lastErr)) throw new Error(lastErr); }
     done++; progress(done, total, '');
   }
@@ -608,6 +697,7 @@ document.addEventListener('click', async e => {
   const act = el.dataset.act, id = el.dataset.id; const r = route();
   if(act === 'go') go(el.dataset.to);
   else if(act === 'login') doLogin();
+  else if(act === 'sync-now') syncSoon(0);
   else if(act === 'reload') location.reload();
   else if(act === 'logout') doLogout();
   else if(act === 'send') sendSheet();
@@ -618,15 +708,15 @@ document.addEventListener('click', async e => {
   else if(act === 'group-edit') groupSheet(groupById(id));
   else if(act === 'group-photo'){
     const g = groupById(id); const f = await pickOne(); if(!f) return;
-    try{ g.image = await compressImage(f); save(); render(); toast('เปลี่ยนรูปแล้ว'); }catch(err){ toast(err.message); }
+    try{ g.image = await compressImage(f); g.fieldsAt = now(); save(); render(); toast('เปลี่ยนรูปแล้ว'); }catch(err){ toast(err.message); }
   }
   else if(act === 'group-del'){
     e.stopPropagation(); const g = groupById(id);
-    if(confirm(`ลบกลุ่ม ${g.category} · ${gLabel(g)} · ${g.color} (${g.models.length} รุ่น)?${g.models.some(m => m.sent) ? '\n(รุ่นที่ส่งขึ้นระบบแล้ว ลบเฉพาะในเครื่องนี้ ไม่ลบในระบบ)' : ''}`)){ state.groups = state.groups.filter(x => x.id !== id); save(); render(); toast('ลบแล้ว'); }
+    if(confirm(`ลบกลุ่ม ${g.category} · ${gLabel(g)} · ${g.color} (${g.models.length} รุ่น)?${g.models.some(m => m.sent) ? '\n(รุ่นที่ส่งขึ้นระบบแล้ว ลบเฉพาะในเครื่องนี้ ไม่ลบในระบบ)' : ''}`)){ delGroup(id); save(); render(); toast('ลบแล้ว'); }
   }
   else if(act === 'model-del'){
     e.stopPropagation(); const g = groupById(r.id), m = g.models.find(x => x.id === id);
-    if(confirm(`ลบรุ่น ${m.brand} ${m.code}?`)){ g.models = g.models.filter(x => x.id !== id); save(); render(); toast('ลบแล้ว'); }
+    if(confirm(`ลบรุ่น ${m.brand} ${m.code}?`)){ delModel(g, id); save(); render(); toast('ลบแล้ว'); }
   }
   else if(act === 'model-new') modelSheet(groupById(id), null);
   else if(act === 'model-edit'){ const g = groupById(r.id); modelSheet(g, g.models.find(m => m.id === id)); }
@@ -637,13 +727,15 @@ document.addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.id 
 (async function(){
   const s = await idbGet('state');
   if(s && Array.isArray(s.groups)) { state = s; if(!state.opts) state.opts = { categories: [], colors: [] }; }
-  else if(s && Array.isArray(s.models)){ state = migrate(s); save(); }
+  else if(s && Array.isArray(s.models)){ state = migrate(s); persist(); }
   if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   // รอไลบรารี supabase โหลด (สูงสุด ~6 วินาที) แล้วเช็คว่าล็อกอินค้างไว้ไหม
   for(let i = 0; i < 30 && !window.supabase; i++) await new Promise(r => setTimeout(r, 200));
   if(initSb()){ try{ const { data } = await sb.auth.getSession(); userEmail = data.session ? data.session.user.email : null; }catch(e){} }
+  normState(false);
   authReady = true;
   render();
+  if(userEmail) syncSoon(300);
 })();
 </script>
 </body>
