@@ -215,16 +215,28 @@ const fmt = n => Number(n || 0).toLocaleString('th-TH');
 let toastT;
 function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(()=>el.classList.remove('show'), 2200); }
 const sortSizes = arr => arr.slice().sort((a,b) => parseFloat(a.size) - parseFloat(b.size) || String(a.size).localeCompare(String(b.size)));
-function compressImage(file, maxDim = 640, q = 0.74){
+/* รูปสี่เหลี่ยมจัตุรัส 800×800 พื้นขาว (Shopee ต้องการรูปจัตุรัส ≥ 500×500) — ไม่ตัดรูป วางตรงกลางเต็มกรอบ */
+const IMG_SIDE = 800;
+function squareFrom(im, w, h, q = 0.82){
+  const c = document.createElement('canvas'); c.width = c.height = IMG_SIDE;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, IMG_SIDE, IMG_SIDE);
+  const k = IMG_SIDE / Math.max(w, h), dw = Math.round(w * k), dh = Math.round(h * k);
+  x.imageSmoothingQuality = 'high'; x.drawImage(im, Math.round((IMG_SIDE - dw) / 2), Math.round((IMG_SIDE - dh) / 2), dw, dh);
+  return c;
+}
+function compressImage(file){
   return new Promise((res, rej)=>{
     const url = URL.createObjectURL(file); const im = new Image();
-    im.onload = () => {
-      const k = Math.min(1, maxDim / Math.max(im.width, im.height));
-      const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', q));
-    };
+    im.onload = () => { const c = squareFrom(im, im.width, im.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.82)); };
     im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('อ่านรูปไม่ได้')); };
+    im.src = url;
+  });
+}
+function toSquareBytes(buf){   // รูปเก่าที่ไม่จัตุรัส → แปลงตอนดาวน์โหลด
+  return new Promise((res, rej)=>{
+    const url = URL.createObjectURL(new Blob([buf])); const im = new Image();
+    im.onload = () => { const c = squareFrom(im, im.width, im.height, 0.85); URL.revokeObjectURL(url); c.toBlob(async b => res(new Uint8Array(await b.arrayBuffer())), 'image/jpeg', 0.85); };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad')); };
     im.src = url;
   });
 }
@@ -524,7 +536,7 @@ async function downloadImagesZip(btn){
     const { g, m } = items[i];
     try{
       const r = await fetch(m.image); if(!r.ok) throw 0;
-      const data = new Uint8Array(await r.arrayBuffer());
+      const data = await toSquareBytes(await r.arrayBuffer());
       const dir = safeName(`${g.category}${g.gender ? ' ' + g.gender : ''}_${g.color}`);
       let name = `${dir}/${safeName(m.brand + '_' + m.code + '_' + g.color)}`, n = name, k = 2;
       while(used.has(n)) n = name + '_' + (k++);
