@@ -118,7 +118,7 @@ label.f{display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin
 <div id="app"></div>
 <div id="ovl" class="ovl"><div class="sheet" id="sheet"></div></div>
 <div id="toast" class="toast"></div>
-<input type="file" id="fileOne" accept="image/*" hidden>
+<input type="file" id="fileOne" accept="image/*" capture="environment" hidden>
 <input type="file" id="fileMany" accept="image/*" multiple hidden>
 <input type="file" id="fileImport" accept="application/json,.json" hidden>
 
@@ -342,7 +342,7 @@ function viewGroup(id){
     <div class="body">
       <div class="steps"><div class="done">1 ประเภท ✓</div><div class="done">2 สี ✓</div><div class="${g.models.length ? 'done' : 'cur'}">3 รุ่น+เบอร์${g.models.length ? ' ✓' : ''}</div></div>
       <div class="card"><div class="row"><div class="thumb big tap" data-act="group-photo" data-id="${g.id}">${img ? `<img src="${img}">` : '📷'}</div>
-        <div class="grow"><div class="ttl">รูปรวม</div><div class="mut">ใช้กับทุกรุ่นในกลุ่ม แตะเพื่อ${img ? 'เปลี่ยนรูป' : 'ถ่าย/เลือกรูป'}</div></div></div></div>
+        <div class="grow"><div class="ttl">รูปรวม</div><div class="mut">ใช้กับทุกรุ่นในกลุ่ม แตะเพื่อ${img ? 'เปลี่ยนรูป' : 'ถ่ายรูป'}</div></div></div></div>
       <div class="sec">รุ่นในกลุ่ม (${g.models.length})<span class="ln"></span></div>
       ${list}
     </div>
@@ -360,7 +360,7 @@ function groupSheet(g){
       + `<label class="f">ราคาขาย (บาท) — ใช้กับทุกรุ่นในกลุ่ม</label><input class="in" id="gPrice" inputmode="numeric" placeholder="เช่น 150" value="${g ? g.price : ''}">
       <label class="f">รูปรวม — ใช้กับทุกรุ่นในกลุ่ม (ไม่ใส่ก็ได้)</label>
       <div class="photo-pick"><div class="thumb big tap" id="gImg">${img ? `<img src="${img}">` : '📷'}</div>
-        <div class="grow"><button class="btn soft sm" id="gPick">${img ? 'เปลี่ยนรูป' : 'ถ่าย / เลือกรูป'}</button>${img ? ' <button class="btn sm danger" id="gNoImg">ลบรูป</button>' : ''}</div></div>
+        <div class="grow"><button class="btn soft sm" id="gPick">${img ? 'เปลี่ยนรูป' : 'ถ่ายรูป'}</button>${img ? ' <button class="btn sm danger" id="gNoImg">ลบรูป</button>' : ''}</div></div>
       ${isNew ? '' : '<button class="btn danger block" style="margin-top:22px;" id="gDel">ลบกลุ่มนี้ (และทุกรุ่นข้างใน)</button>'}`,
     footer: `<button class="btn ghost" data-act="sheet-close">ยกเลิก</button><button class="btn" id="gSave">${isNew ? 'สร้างกลุ่ม แล้วเพิ่มรุ่น' : 'บันทึก'}</button>`,
     mount(){
@@ -414,7 +414,7 @@ function modelSheet(g, m){
     title: isNew ? `เพิ่มรุ่น — ${esc(gLabel(g))} · ${esc(g.color)}` : `แก้ไขรุ่น`,
     body: `<label class="f" style="margin-top:4px;">รูปของรุ่นนี้ <span style="color:var(--warn)">(บังคับ — แต่ละรุ่นต้องมีรูปตัวเอง)</span></label>
       <div class="photo-pick"><div class="thumb big tap" id="mImg">${img ? `<img src="${img}">` : '📷'}</div>
-        <div class="grow"><button class="btn soft sm" id="mPick">${img ? 'เปลี่ยนรูป' : 'ถ่าย / เลือกรูปรุ่นนี้'}</button> <button class="btn sm danger" id="mNoImg" style="${img ? '' : 'display:none'}">ลบรูป</button></div></div>`
+        <div class="grow"><button class="btn soft sm" id="mPick">${img ? 'เปลี่ยนรูป' : 'ถ่ายรูปรุ่นนี้'}</button> <button class="btn sm danger" id="mNoImg" style="${img ? '' : 'display:none'}">ลบรูป</button></div></div>`
       + combo('mBrand', 'ยี่ห้อ', brands, defBrand, 'พิมพ์ยี่ห้อใหม่')
       + `<label class="f">รหัสรุ่น (พิมพ์ทุกครั้ง)</label><input class="in" id="mCode" placeholder="เช่น CD-88" value="${esc(m ? m.code : '')}" autocomplete="off">`
       + `<label class="f">เบอร์ — แตะเลือก (${isKid(g) ? 'เด็ก 18–35' : '35–48'})</label>
@@ -450,7 +450,7 @@ function modelSheet(g, m){
         if(!list().includes(v)) extra.push(v);
         if(!(v in draft)) draft[v] = 1; $('#szOther').value = ''; paint();
       };
-      const paintImg = () => { $('#mImg').innerHTML = img ? `<img src="${img}">` : '📷'; $('#mPick').textContent = img ? 'เปลี่ยนรูป' : 'ถ่าย / เลือกรูปรุ่นนี้'; $('#mNoImg').style.display = img ? '' : 'none'; };
+      const paintImg = () => { $('#mImg').innerHTML = img ? `<img src="${img}">` : '📷'; $('#mPick').textContent = img ? 'เปลี่ยนรูป' : 'ถ่ายรูปรุ่นนี้'; $('#mNoImg').style.display = img ? '' : 'none'; };
       const pick = async () => { const f = await pickOne(); if(!f) return; try{ img = await compressImage(f); paintImg(); }catch(e){ toast(e.message); } };
       $('#mImg').onclick = pick; $('#mPick').onclick = pick; $('#mNoImg').onclick = () => { img = ''; paintImg(); };
 
