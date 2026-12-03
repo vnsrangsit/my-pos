@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1E3A5F">
+<title>เพิ่มสินค้าใหม่ (พนักงาน)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --navy:#1E3A5F; --navy2:#2B4F7C; --bg:#F2F4F8; --card:#fff; --line:#E3E7EE; --muted:#6B7686; --text:#14202E;
+  --ok:#1E9E6A; --warn:#E5484D; --soft:#E9F0F9; --amber:#F5A524;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:'Prompt',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;font-size:15px;}
+body{display:flex;justify-content:center;}
+button{font:inherit;color:inherit;cursor:pointer;}
+input,select{font:inherit;color:inherit;}
+#app{width:100%;max-width:520px;min-height:100%;display:flex;flex-direction:column;background:var(--bg);position:relative;}
+.hdr{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;padding:14px 16px 14px;display:flex;align-items:center;gap:10px;}
+.hdr h1{margin:0;font-size:18px;font-weight:700;line-height:1.25;flex:1;min-width:0;}
+.hdr .sub{font-size:12px;opacity:.75;font-weight:400;margin-top:2px;}
+.hdr .tt{flex:1;min-width:0;}
+.hdr .tt h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ib{width:40px;height:40px;border:0;border-radius:12px;background:rgba(255,255,255,.14);color:#fff;font-size:18px;display:flex;align-items:center;justify-content:center;flex:none;}
+.ib:active{background:rgba(255,255,255,.28);}
+.body{padding:14px 14px 120px;flex:1;}
+.stats{display:flex;gap:8px;margin-bottom:14px;}
+.stat{flex:1;background:var(--card);border-radius:14px;padding:10px 6px;text-align:center;border:1px solid var(--line);}
+.stat b{display:block;font-size:20px;font-weight:700;color:var(--navy);}
+.stat span{font-size:11.5px;color:var(--muted);}
+.sec{font-size:12.5px;font-weight:600;color:var(--muted);margin:16px 4px 8px;letter-spacing:.2px;display:flex;align-items:center;gap:8px;}
+.sec .ln{flex:1;height:1px;background:var(--line);}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px;}
+.row{display:flex;align-items:center;gap:12px;}
+.tap{cursor:pointer;}
+.tap:active{background:#f7f9fc;}
+.grow{flex:1;min-width:0;}
+.ttl{font-weight:600;font-size:15.5px;line-height:1.3;}
+.mut{color:var(--muted);font-size:12.5px;}
+.pill{display:inline-block;padding:3px 10px;border-radius:99px;background:var(--soft);color:var(--navy);font-weight:600;font-size:12.5px;}
+.pill.g{background:#E6F6EF;color:var(--ok);}
+.chev{color:#b2bac6;font-size:20px;flex:none;}
+.thumb{width:56px;height:56px;border-radius:12px;background:var(--soft);display:flex;align-items:center;justify-content:center;color:#9fb3cc;font-size:22px;overflow:hidden;flex:none;border:1px solid var(--line);}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block;}
+.thumb.big{width:84px;height:84px;font-size:28px;}
+.empty{text-align:center;color:var(--muted);padding:34px 20px;line-height:1.7;}
+.empty .em{font-size:40px;display:block;margin-bottom:6px;}
+.btn{border:0;border-radius:14px;padding:13px 16px;font-weight:600;font-size:15px;background:var(--navy);color:#fff;}
+.btn:active{opacity:.85;}
+.btn.ghost{background:#fff;color:var(--navy);border:1.5px solid var(--navy);}
+.btn.soft{background:var(--soft);color:var(--navy);}
+.btn.danger{background:#fff;color:var(--warn);border:1.5px solid #f3c4c6;}
+.btn.sm{padding:9px 12px;font-size:13.5px;border-radius:11px;}
+.btn.block{width:100%;}
+.btn[disabled]{opacity:.4;pointer-events:none;}
+.fab{position:fixed;bottom:calc(16px + var(--safe-b));left:50%;transform:translateX(-50%);width:calc(min(520px,100%) - 28px);z-index:30;display:flex;gap:10px;}
+.fab .btn{flex:1;box-shadow:0 6px 20px rgba(30,58,95,.35);}
+.chips{display:flex;flex-wrap:wrap;gap:6px;}
+.chip{border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:7px 13px;font-size:13.5px;font-weight:500;color:var(--text);}
+.chip.on{background:var(--navy);border-color:var(--navy);color:#fff;}
+.chip.sz{min-width:50px;text-align:center;padding:10px 0;font-weight:600;font-size:15px;border-radius:12px;}
+.szs{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;}
+.sz-tag{background:var(--soft);color:var(--navy);border-radius:8px;padding:3px 8px;font-size:12.5px;font-weight:600;}
+.sz-tag i{font-style:normal;color:var(--muted);font-weight:500;}
+.warnline{color:var(--warn);font-size:12.5px;margin-top:6px;font-weight:500;}
+label.f{display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin:14px 2px 6px;}
+.in{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px 13px;background:#fff;font-size:16px;outline:none;}
+.in:focus{border-color:var(--navy2);}
+.two{display:flex;gap:10px;}
+.two>*{flex:1;min-width:0;}
+.ovl{position:fixed;inset:0;background:rgba(10,20,34,.5);z-index:100;display:flex;align-items:flex-end;justify-content:center;opacity:0;pointer-events:none;transition:opacity .18s;}
+.ovl.open{opacity:1;pointer-events:auto;}
+.sheet{width:100%;max-width:520px;background:#fff;border-radius:22px 22px 0 0;max-height:92vh;display:flex;flex-direction:column;transform:translateY(24px);transition:transform .2s;}
+.ovl.open .sheet{transform:none;}
+.sh-h{padding:16px 18px 6px;display:flex;align-items:center;gap:10px;}
+.sh-h h2{margin:0;font-size:17px;flex:1;line-height:1.3;}
+.sh-x{border:0;background:var(--bg);width:34px;height:34px;border-radius:99px;font-size:15px;}
+.sh-b{padding:6px 18px 14px;overflow:auto;flex:1;}
+.sh-f{padding:10px 18px calc(14px + var(--safe-b));border-top:1px solid var(--line);display:flex;gap:10px;}
+.sh-f .btn{flex:1;}
+.photo-pick{display:flex;align-items:center;gap:14px;}
+.sel-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);}
+.sel-row:last-child{border:0;}
+.sel-row .sn{width:54px;font-weight:700;font-size:16px;color:var(--navy);}
+.step{display:flex;align-items:center;gap:6px;}
+.step button{width:36px;height:36px;border-radius:10px;border:1.5px solid var(--line);background:#fff;font-size:18px;font-weight:600;}
+.step input{width:52px;height:36px;text-align:center;border:1.5px solid var(--line);border-radius:10px;font-size:16px;font-weight:600;}
+.bulk-grid{display:grid;grid-template-columns:1fr;gap:12px;}
+.bulk-item{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:10px;}
+.bulk-item .thumb{width:72px;height:72px;}
+.mini-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;}
+.mini-chips button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:3px 9px;font-size:12px;}
+.toast{position:fixed;left:50%;bottom:calc(92px + var(--safe-b));transform:translateX(-50%) translateY(10px);background:#14202E;color:#fff;padding:11px 18px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;z-index:200;max-width:86vw;text-align:center;}
+.toast.show{opacity:1;transform:translateX(-50%);}
+.hint{background:#FFF7E6;border:1px solid #FFE2A8;color:#7A5200;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.55;margin-bottom:12px;}
+.steps{display:flex;gap:6px;margin-bottom:12px;}
+.steps div{flex:1;text-align:center;font-size:12px;padding:7px 4px;border-radius:10px;background:#fff;border:1px solid var(--line);color:var(--muted);font-weight:500;}
+.steps div.done{background:#E6F6EF;border-color:#BFE6D3;color:var(--ok);}
+.steps div.cur{background:var(--navy);border-color:var(--navy);color:#fff;}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.price-in{display:flex;align-items:center;gap:8px;}
+.price-in .in{width:110px;text-align:right;padding:9px 11px;}
+  .back{border:0;background:rgba(255,255,255,.16);color:#fff;border-radius:12px;padding:0 13px;height:40px;font-weight:600;font-size:14px;flex:none;white-space:nowrap;}
+  .back:active{background:rgba(255,255,255,.3);}
+  .login{padding:40px 22px;max-width:420px;margin:0 auto;width:100%;}
+  .login h1{margin:14px 0 4px;font-size:22px;color:var(--navy);text-align:center;}
+  .login .logo{width:64px;height:64px;border-radius:18px;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-size:30px;margin:0 auto;}
+  .err{background:#FDECEC;color:#B42318;border-radius:12px;padding:10px 12px;font-size:13.5px;margin-top:12px;}
+  .badge-ok{display:inline-block;background:#E6F6EF;color:var(--ok);border-radius:99px;padding:2px 9px;font-size:12px;font-weight:600;}
+  .prog{height:8px;background:var(--bg);border-radius:99px;overflow:hidden;margin-top:12px;}
+  .prog i{display:block;height:100%;background:var(--navy);width:0;transition:width .2s;}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="ovl" class="ovl"><div class="sheet" id="sheet"></div></div>
+<div id="toast" class="toast"></div>
+<input type="file" id="fileOne" accept="image/*" hidden>
+<input type="file" id="fileMany" accept="image/*" multiple hidden>
+<input type="file" id="fileImport" accept="application/json,.json" hidden>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js';document.head.appendChild(s);"></script>
+<script>
+/* ============ ข้อมูล: เก็บในเครื่อง (IndexedDB) แยกจากระบบอื่น ยังไม่เชื่อม Supabase / stocktake / sell ============
+   โครงสร้าง: groups[] = กลุ่ม "ประเภท + สี" (มีรูป + ราคา) → models[] = รุ่น (ยี่ห้อ+รหัส) → sizes[] = เบอร์ + จำนวน */
+const DB_NAME = 'vns_addproduct', KV = 'kv';
+let state = { v: 2, groups: [], opts: { categories: [], colors: [] } };
+function idbOpen(){
+  return new Promise((res, rej)=>{
+    const rq = indexedDB.open(DB_NAME, 1);
+    rq.onupgradeneeded = () => rq.result.createObjectStore(KV);
+    rq.onsuccess = () => res(rq.result);
+    rq.onerror = () => rej(rq.error);
+  });
+}
+async function idbGet(k){
+  try{
+    const db = await idbOpen();
+    return await new Promise((res, rej)=>{ const r = db.transaction(KV).objectStore(KV).get(k); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
+  }catch(e){ try{ return JSON.parse(localStorage.getItem(DB_NAME+':'+k)||'null'); }catch(_){ return null; } }
+}
+async function idbPut(k, v){
+  try{
+    const db = await idbOpen();
+    await new Promise((res, rej)=>{ const tx = db.transaction(KV,'readwrite'); tx.objectStore(KV).put(v,k); tx.oncomplete=res; tx.onerror=()=>rej(tx.error); });
+  }catch(e){ try{ localStorage.setItem(DB_NAME+':'+k, JSON.stringify(v)); }catch(_){ toast('บันทึกในเครื่องไม่สำเร็จ (พื้นที่เต็ม?)'); } }
+}
+let saveT = null;
+function save(){ clearTimeout(saveT); saveT = setTimeout(()=>idbPut('state', state), 150); }
+/* ============ เชื่อม Supabase (โปรเจกต์เดียวกับ index / stocktake / sell) + ล็อกอิน ============ */
+const SUPABASE_URL = 'https://kulyxluhvsestfabdsfk.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt1bHl4bHVodnNlc3RmYWJkc2ZrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1OTQ3NTcsImV4cCI6MjEwMjE3MDc1N30.O079MRerrCXFIXCicsUFlCMkmmPJPHX5i_YUELGs8qU';
+const PRODUCT_IMAGE_BUCKET = 'product-images';
+let sb = null, userEmail = null, authReady = false, loginErr = '', loginBusy = false;
+function initSb(){
+  if(sb || !window.supabase) return !!sb;
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+  sb.auth.onAuthStateChange((_e, sess) => { const em = sess && sess.user ? sess.user.email : null; if(em !== userEmail){ userEmail = em; render(); } });
+  return true;
+}
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/* ย้ายข้อมูลจากเวอร์ชันแรก (ประเภท→รุ่น→สี) เป็นโครงใหม่ (กลุ่ม ประเภท+สี → รุ่น) */
+function migrate(old){
+  const st = { v: 2, groups: [], opts: { categories: [], colors: [] } };
+  (old.models || []).forEach(m => {
+    const cat = (old.categories || []).find(c => c.id === m.categoryId); if(!cat) return;
+    m.colors.forEach(col => {
+      let g = st.groups.find(x => x.category === cat.name && x.color === col.name && x.gender === (GENDERS.includes(cat.gender) ? cat.gender : ''));
+      if(!g){ g = { id: uid(), category: cat.name, gender: GENDERS.includes(cat.gender) ? cat.gender : '', color: col.name, price: cat.price || 0, image: col.image || '', models: [] }; st.groups.push(g); }
+      if(!g.image && col.image) g.image = col.image;
+      g.models.push({ id: uid(), brand: m.brand, code: m.code, price: (m.price != null && +m.price !== +cat.price) ? m.price : null, image: '', sizes: col.sizes.map(s => ({ ...s })) });
+    });
+    if(!PRESET_CATS.includes(cat.name) && !st.opts.categories.includes(cat.name)) st.opts.categories.push(cat.name);
+  });
+  return st;
+}
+
+/* ============ ค่าคงที่ ============ */
+const PRESET_CATS = ['รองเท้าแฟชั่น','รองเท้าแตะสวม','รองเท้าแตะแฟชั่น','รองเท้าคัทชู','รองเท้าทำงาน','รองเท้าหนัง','รองเท้าบูท','รองเท้าแตะเด็ก','รองเท้าแฟชั่นเด็ก','รองเท้าผ้าใบแฟชั่น','รองเท้าฟุตซอล','รองเท้าสตั๊ก','กระเป๋า'];
+const PRESET_COLORS = ['ดำ','ขาว','ครีม','เบจ','น้ำตาล','แดง','น้ำเงิน','เทา','ชมพู','เขียว','ทอง','เงิน','เหลือง','ส้ม','ม่วง','กรมท่า','ขาวดำ'];
+const GENDERS = ['ชาย','หญิง','เด็ก'];
+const isKid = g => g.gender === 'เด็ก' || /เด็ก/.test(g.category || '');   // เพศเด็ก หรือชื่อประเภทมีคำว่า เด็ก → เบอร์ 18-35
+const gLabel = g => g.gender ? g.gender : 'ไม่ระบุเพศ';
+const sizeRange = g => { const [a, b] = isKid(g) ? [18, 35] : [35, 48]; const r = []; for(let i = a; i <= b; i++) r.push(String(i)); return r; };
+
+/* ============ helpers ============ */
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const groupById = id => state.groups.find(g => g.id === id);
+const allCats = () => [...new Set(PRESET_CATS.concat(state.opts.categories))];
+const allColors = () => [...new Set(PRESET_COLORS.concat(state.opts.colors, state.groups.map(g => g.color)))];
+const allBrands = () => [...new Set(state.groups.flatMap(g => g.models.map(m => m.brand)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
+const codesOfBrand = b => [...new Set(state.groups.flatMap(g => g.models.filter(m => m.brand === b).map(m => m.code)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th', { numeric: true }));
+const mPrice = (g, m) => (m.price != null && m.price !== '') ? +m.price : (+g.price || 0);
+const gPairs = g => g.models.reduce((a, m) => a + m.sizes.reduce((b, s) => b + (+s.qty || 0), 0), 0);
+const gSku = g => g.models.reduce((a, m) => a + m.sizes.length, 0);
+const fmt = n => Number(n || 0).toLocaleString('th-TH');
+let toastT;
+function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(()=>el.classList.remove('show'), 2200); }
+const sortSizes = arr => arr.slice().sort((a,b) => parseFloat(a.size) - parseFloat(b.size) || String(a.size).localeCompare(String(b.size)));
+function compressImage(file, maxDim = 640, q = 0.74){
+  return new Promise((res, rej)=>{
+    const url = URL.createObjectURL(file); const im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, maxDim / Math.max(im.width, im.height));
+      const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', q));
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('อ่านรูปไม่ได้')); };
+    im.src = url;
+  });
+}
+function pickOne(){ return new Promise(res => { const f = $('#fileOne'); f.value = ''; f.onchange = () => res(f.files[0] || null); f.click(); }); }
+function pickMany(){ return new Promise(res => { const f = $('#fileMany'); f.value = ''; f.onchange = () => res([...f.files]); f.click(); }); }
+
+/* dropdown เลือกจากรายการที่มี + ตัวเลือก "พิมพ์ใหม่" (ไม่ให้รก) */
+function combo(id, label, options, value, placeholder){
+  const inList = options.includes(value);
+  const opts = options.map(o => `<option value="${esc(o)}" ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('');
+  return `<label class="f">${label}</label>
+    <select class="in" id="${id}"><option value="" ${!value ? 'selected' : ''} disabled>— เลือก —</option>${opts}<option value="__new" ${value && !inList ? 'selected' : ''}>➕ พิมพ์เพิ่มใหม่…</option></select>
+    <input class="in" id="${id}_new" placeholder="${placeholder || ''}" value="${value && !inList ? esc(value) : ''}" style="margin-top:8px;display:${value && !inList ? 'block' : 'none'};" autocomplete="off">`;
+}
+function bindCombo(id, onChange){
+  const s = $('#' + id), n = $('#' + id + '_new');
+  s.onchange = () => { const isNew = s.value === '__new'; n.style.display = isNew ? 'block' : 'none'; if(isNew) n.focus(); if(onChange) onChange(); };
+  n.oninput = () => { if(onChange) onChange(); };
+}
+function comboVal(id){ const s = $('#' + id); return s.value === '__new' ? $('#' + id + '_new').value.trim() : s.value; }
+function setComboOptions(id, options, value){
+  const s = $('#' + id);
+  s.innerHTML = `<option value="" disabled ${value ? '' : 'selected'}>— เลือก —</option>` + options.map(o => `<option value="${esc(o)}" ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('') + '<option value="__new">➕ พิมพ์เพิ่มใหม่…</option>';
+}
+
+/* ============ sheet ============ */
+function openSheet(cfg){
+  $('#sheet').innerHTML = `<div class="sh-h"><h2>${cfg.title}</h2><button class="sh-x" data-act="sheet-close">✕</button></div>
+    <div class="sh-b" id="shBody">${cfg.body}</div>${cfg.footer ? `<div class="sh-f">${cfg.footer}</div>` : ''}`;
+  $('#ovl').classList.add('open');
+  if(cfg.mount) cfg.mount();
+}
+function closeSheet(){ $('#ovl').classList.remove('open'); }
+$('#ovl').addEventListener('click', e => { if(e.target.id === 'ovl') closeSheet(); });
+
+/* ============ router ============ */
+function route(){
+  const h = location.hash.replace(/^#\/?/, '').split('/');
+  if(h[0] === 'g' && groupById(h[1])) return { v: 'group', id: h[1] };
+  return { v: 'home' };
+}
+function go(hash){ location.hash = hash; }
+window.addEventListener('hashchange', () => { closeSheet(); render(); window.scrollTo(0, 0); });
+
+/* ============ render ============ */
+function viewLogin(){
+  const ok = !!window.supabase;
+  return `<div class="login"><div class="logo">👟</div><h1>เพิ่มสินค้าใหม่</h1>
+    <div class="mut" style="text-align:center;">เข้าสู่ระบบด้วยบัญชีพนักงานหรือเจ้าของร้าน<br>(ใช้บัญชีเดียวกับแอปขาย)</div>
+    ${ok ? `<label class="f">อีเมล</label><input class="in" id="lEmail" type="email" autocomplete="username" inputmode="email">
+      <label class="f">รหัสผ่าน</label><input class="in" id="lPw" type="password" autocomplete="current-password">
+      ${loginErr ? `<div class="err">${esc(loginErr)}</div>` : ''}
+      <button class="btn block" style="margin-top:18px;" data-act="login" ${loginBusy ? 'disabled' : ''}>${loginBusy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}</button>`
+    : `<div class="err">โหลดตัวเชื่อมระบบไม่ได้ — ต้องต่ออินเทอร์เน็ตตอนเปิดครั้งแรก</div><button class="btn block" style="margin-top:14px;" data-act="reload">ลองใหม่</button>`}
+  </div>`;
+}
+function render(){
+  const r = route(); const sy = window.scrollY;
+  if(!authReady){ $('#app').innerHTML = '<div class="empty" style="padding-top:90px;">กำลังเปิด…</div>'; return; }
+  if(!userEmail){ $('#app').innerHTML = viewLogin(); return; }
+  $('#app').innerHTML = r.v === 'home' ? viewHome() : viewGroup(r.id);
+  window.scrollTo(0, sy);
+}
+const groupImg = g => g.image || (g.models.find(m => m.image) || {}).image || '';
+
+function viewHome(){
+  const gs = state.groups;
+  let list = '';
+  if(!gs.length){
+    list = `<div class="empty"><span class="em">👟</span>ยังไม่มีสินค้า<br>เริ่มจากกด <b>＋ เพิ่มประเภทใหม่</b> ด้านล่าง<br><span class="mut">เลือกประเภท เลือกสี ใส่ราคา แล้วค่อยเพิ่มรุ่นเข้ากลุ่ม</span></div>`;
+  } else {
+    const order = allCats();
+    const cats = [...new Set(gs.map(g => g.category))].sort((a, b) => (order.indexOf(a) < 0 ? 999 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 999 : order.indexOf(b)));
+    cats.forEach(c => {
+      const cg = gs.filter(g => g.category === c);
+      list += `<div class="sec">${esc(c)} · ${cg.reduce((a, g) => a + g.models.length, 0)} รุ่น<span class="ln"></span></div>`;
+      cg.forEach(g => {
+        const img = groupImg(g);
+        list += `<div class="card tap" data-act="go" data-to="g/${g.id}"><div class="row">
+          <div class="thumb">${img ? `<img src="${img}">` : '🎨'}</div>
+          <div class="grow"><div class="ttl">${esc(gLabel(g))} · ${esc(g.color)}</div>
+            <div class="mut">${g.models.length} รุ่น · ${gSku(g)} รายการ · ${fmt(gPairs(g))} คู่</div>
+            ${g.models.length && g.models.every(m => m.sent) ? '<div class="mut" style="color:var(--ok);font-weight:600;">✓ ส่งขึ้นระบบแล้วทั้งหมด</div>' : ''}${!g.models.length ? '<div class="warnline">ยังไม่มีรุ่น</div>' : g.models.some(m => !m.sizes.length) ? '<div class="warnline">มีรุ่นที่ยังไม่ใส่เบอร์</div>' : g.models.some(m => !m.image) ? '<div class="warnline">มีรุ่นที่ยังไม่มีรูป</div>' : ''}</div>
+          <span class="pill">฿${fmt(g.price)}</span><button class="btn sm danger" data-act="group-del" data-id="${g.id}" aria-label="ลบกลุ่ม">🗑</button></div></div>`;
+      });
+    });
+  }
+  const nModels = gs.reduce((a, g) => a + g.models.length, 0), nSku = gs.reduce((a, g) => a + gSku(g), 0), nPairs = gs.reduce((a, g) => a + gPairs(g), 0);
+  return `<div class="hdr"><div class="tt"><h1>เพิ่มสินค้าใหม่</h1><div class="sub">${esc(userEmail.split('@')[0])}</div></div>
+      <button class="ib" data-act="export" title="ส่งออก / สำรอง">⤓</button><button class="ib" data-act="logout" title="ออกจากระบบ">⎋</button></div>
+    <div class="body">
+      <div class="stats"><div class="stat"><b>${gs.length}</b><span>กลุ่ม (ประเภท+สี)</span></div><div class="stat"><b>${nModels}</b><span>รุ่น</span></div>
+        <div class="stat"><b>${nSku}</b><span>รายการ</span></div><div class="stat"><b>${fmt(nPairs)}</b><span>คู่</span></div></div>
+      ${list}
+    </div>
+    <div class="fab">${pendingSend().length ? `<button class="btn ghost" style="background:#fff;" data-act="send">☁ ส่งขึ้นระบบ (${pendingSend().length} รุ่น)</button>` : ''}<button class="btn" data-act="group-new">＋ เพิ่มประเภทใหม่</button></div>`;
+}
+
+function viewGroup(id){
+  const g = groupById(id); const img = groupImg(g);
+  const models = g.models.slice().sort((a, b) => (a.brand + a.code).localeCompare(b.brand + b.code, 'th', { numeric: true }));
+  const list = models.length ? models.map(m => {
+    const tags = sortSizes(m.sizes).map(s => `<span class="sz-tag">${esc(s.size)}<i> ×${s.qty}</i></span>`).join('');
+    return `<div class="card ${m.sent ? '' : 'tap'}" data-act="${m.sent ? 'model-sent' : 'model-edit'}" data-id="${m.id}"><div class="row" style="align-items:flex-start;">
+      <div class="thumb">${m.image ? `<img src="${m.image}">` : '📷'}</div>
+      <div class="grow"><div class="row" style="gap:8px;"><div class="ttl grow">${esc(m.brand)} · ${esc(m.code)}</div>
+        ${(m.price != null && m.price !== '') ? `<span class="pill g">฿${fmt(m.price)}</span>` : ''}</div>
+        ${m.image ? '' : '<div class="warnline" style="margin:2px 0 0;">ยังไม่มีรูปรุ่น</div>'}
+        ${m.sizes.length ? `<div class="szs">${tags}</div>` : '<div class="warnline">ยังไม่ได้ใส่เบอร์</div>'}</div>
+      ${m.sent ? '<span class="badge-ok">✓ ส่งแล้ว</span>' : `<button class="btn sm danger" data-act="model-del" data-id="${m.id}" aria-label="ลบรุ่น">🗑</button>`}</div></div>`;
+  }).join('') : `<div class="empty"><span class="em">🏷️</span>ยังไม่มีรุ่นในกลุ่มนี้<br>กด <b>＋ เพิ่มรุ่น</b> ด้านล่าง<br><span class="mut">ใส่ยี่ห้อ รหัสรุ่น และเบอร์ (1–2 เบอร์ก็ได้) แล้วเพิ่มรุ่นต่อเนื่องได้เลย</span></div>`;
+  return `<div class="hdr"><button class="back" data-act="go" data-to="">‹ หน้าแรก</button>
+      <div class="tt"><h1>${esc(g.category)} · ${esc(gLabel(g))} · ${esc(g.color)}</h1><div class="sub">฿${fmt(g.price)} · ${g.models.length} รุ่น · ${fmt(gPairs(g))} คู่</div></div>
+      <button class="ib" data-act="group-edit" data-id="${g.id}" title="แก้ไขกลุ่ม">✎</button></div>
+    <div class="body">
+      <div class="steps"><div class="done">1 ประเภท ✓</div><div class="done">2 สี ✓</div><div class="${g.models.length ? 'done' : 'cur'}">3 รุ่น+เบอร์${g.models.length ? ' ✓' : ''}</div></div>
+      <div class="card"><div class="row"><div class="thumb big tap" data-act="group-photo" data-id="${g.id}">${img ? `<img src="${img}">` : '📷'}</div>
+        <div class="grow"><div class="ttl">รูปรวม</div><div class="mut">ใช้กับทุกรุ่นในกลุ่ม แตะเพื่อ${img ? 'เปลี่ยนรูป' : 'ถ่าย/เลือกรูป'}</div></div></div></div>
+      <div class="sec">รุ่นในกลุ่ม (${g.models.length})<span class="ln"></span></div>
+      ${list}
+    </div>
+    <div class="fab"><button class="btn" data-act="model-new" data-id="${g.id}">＋ เพิ่มรุ่น</button></div>`;
+}
+
+/* ============ กลุ่ม = ประเภท + สี ============ */
+function groupSheet(g){
+  const isNew = !g; let img = g ? g.image : '';
+  openSheet({
+    title: isNew ? 'เพิ่มประเภทใหม่' : 'แก้ไขประเภท',
+    body: combo('gCat', 'ประเภท', allCats(), g ? g.category : '', 'พิมพ์ชื่อประเภทใหม่')
+      + `<label class="f">เพศ</label><div class="chips" id="gGender">${GENDERS.map(x => `<button class="chip ${g && g.gender === x ? 'on' : ''}" data-g="${x}">${x}</button>`).join('')}</div>`
+      + combo('gColor', 'สี', allColors(), g ? g.color : '', 'พิมพ์ชื่อสีใหม่')
+      + `<label class="f">ราคาขาย (บาท) — ใช้กับทุกรุ่นในกลุ่ม</label><input class="in" id="gPrice" inputmode="numeric" placeholder="เช่น 150" value="${g ? g.price : ''}">
+      <label class="f">รูปรวม — ใช้กับทุกรุ่นในกลุ่ม (ไม่ใส่ก็ได้)</label>
+      <div class="photo-pick"><div class="thumb big tap" id="gImg">${img ? `<img src="${img}">` : '📷'}</div>
+        <div class="grow"><button class="btn soft sm" id="gPick">${img ? 'เปลี่ยนรูป' : 'ถ่าย / เลือกรูป'}</button>${img ? ' <button class="btn sm danger" id="gNoImg">ลบรูป</button>' : ''}</div></div>
+      ${isNew ? '' : '<button class="btn danger block" style="margin-top:22px;" id="gDel">ลบกลุ่มนี้ (และทุกรุ่นข้างใน)</button>'}`,
+    footer: `<button class="btn ghost" data-act="sheet-close">ยกเลิก</button><button class="btn" id="gSave">${isNew ? 'สร้างกลุ่ม แล้วเพิ่มรุ่น' : 'บันทึก'}</button>`,
+    mount(){
+      let gender = g ? g.gender : '';
+      const paintG = () => [...$('#gGender').children].forEach(b => b.classList.toggle('on', b.dataset.g === gender));
+      $('#gGender').onclick = e => { const b = e.target.closest('[data-g]'); if(b){ gender = b.dataset.g; paintG(); } };
+      bindCombo('gCat', () => { if(isNew && /เด็ก/.test(comboVal('gCat'))){ gender = 'เด็ก'; paintG(); } });
+      bindCombo('gColor');
+      const paint = () => { $('#gImg').innerHTML = img ? `<img src="${img}">` : '📷'; };
+      const pick = async () => { const f = await pickOne(); if(!f) return; try{ img = await compressImage(f); paint(); toast('ได้รูปแล้ว'); }catch(e){ toast(e.message); } };
+      $('#gImg').onclick = pick; $('#gPick').onclick = pick;
+      const rm = $('#gNoImg'); if(rm) rm.onclick = () => { img = ''; paint(); };
+      const readForm = () => {
+        const category = comboVal('gCat'), color = comboVal('gColor'), price = parseFloat($('#gPrice').value);
+        if(!category) return toast('เลือกประเภทก่อน'), null;
+        if(!gender) return toast('เลือกเพศ ชาย / หญิง / เด็ก ก่อน'), null;
+        if(!color) return toast('เลือกสีก่อน'), null;
+        if(isNaN(price) || price < 0) return toast('ใส่ราคาขายก่อน'), null;
+        return { category, gender, color, price };
+      };
+      const remember = f => {
+        if(!allCats().includes(f.category)) state.opts.categories.push(f.category);
+        if(!allColors().includes(f.color)) state.opts.colors.push(f.color);
+      };
+      $('#gSave').onclick = () => {
+        const f = readForm(); if(!f) return;
+        if(state.groups.some(x => x.category === f.category && (x.gender || '') === f.gender && x.color === f.color && (!g || x.id !== g.id))) return toast('มีกลุ่ม ' + f.category + ' ' + f.gender + ' สี' + f.color + ' แล้ว');
+        remember(f);
+        if(isNew){ const n = { id: uid(), category: f.category, gender: f.gender, color: f.color, price: f.price, image: img, models: [] }; state.groups.push(n); save(); closeSheet(); go('g/' + n.id); toast('สร้างกลุ่มแล้ว — เพิ่มรุ่นได้เลย'); }
+        else { g.category = f.category; g.gender = f.gender; g.color = f.color; g.price = f.price; g.image = img; save(); closeSheet(); render(); toast('บันทึกแล้ว'); }
+      };
+      if(!isNew) $('#gDel').onclick = () => {
+        if(!confirm(`ลบกลุ่ม ${g.category} · ${gLabel(g)} · ${g.color} (${g.models.length} รุ่น) จริงไหม? ย้อนกลับไม่ได้`)) return;
+        state.groups = state.groups.filter(x => x.id !== g.id); save(); closeSheet(); go(''); toast('ลบแล้ว');
+      };
+    }
+  });
+}
+
+/* ============ รุ่น (ยี่ห้อ + รหัส + เบอร์) ============ */
+function modelSheet(g, m){
+  const isNew = !m;
+  const base = sizeRange(g);
+  const draft = {}; (m ? m.sizes : []).forEach(s => draft[s.size] = +s.qty || 0);
+  const extra = Object.keys(draft).filter(s => !base.includes(s));
+  const list = () => base.concat(extra).sort((a, b) => parseFloat(a) - parseFloat(b));
+  let img = m ? (m.image || '') : '';
+  const brands = allBrands();
+  const defBrand = m ? m.brand : (window._lastBrand || '');
+  openSheet({
+    title: isNew ? `เพิ่มรุ่น — ${esc(gLabel(g))} · ${esc(g.color)}` : `แก้ไขรุ่น`,
+    body: `<label class="f" style="margin-top:4px;">รูปของรุ่นนี้ <span style="color:var(--warn)">(บังคับ — แต่ละรุ่นต้องมีรูปตัวเอง)</span></label>
+      <div class="photo-pick"><div class="thumb big tap" id="mImg">${img ? `<img src="${img}">` : '📷'}</div>
+        <div class="grow"><button class="btn soft sm" id="mPick">${img ? 'เปลี่ยนรูป' : 'ถ่าย / เลือกรูปรุ่นนี้'}</button> <button class="btn sm danger" id="mNoImg" style="${img ? '' : 'display:none'}">ลบรูป</button></div></div>`
+      + combo('mBrand', 'ยี่ห้อ', brands, defBrand, 'พิมพ์ยี่ห้อใหม่')
+      + `<label class="f">รหัสรุ่น (พิมพ์ทุกครั้ง)</label><input class="in" id="mCode" placeholder="เช่น CD-88" value="${esc(m ? m.code : '')}" autocomplete="off">`
+      + `<label class="f">เบอร์ — แตะเลือก (${isKid(g) ? 'เด็ก 18–35' : '35–48'})</label>
+      <div class="chips" id="szChips"></div>
+      <div class="two" style="margin-top:8px;align-items:center;"><input class="in" id="szOther" placeholder="เบอร์อื่น เช่น 36.5" inputmode="decimal"><button class="btn soft sm" id="szAdd" style="flex:none;">+ เพิ่ม</button></div>
+      <div id="szRows" style="margin-top:8px;"></div>
+      <details style="margin-top:14px;"><summary class="mut" style="cursor:pointer;">ตัวเลือกเพิ่มเติม (ราคาเฉพาะรุ่น)</summary>
+        <label class="f">ราคาเฉพาะรุ่นนี้ (ว่าง = ตามกลุ่ม ฿${fmt(g.price)})</label><input class="in" id="mPrice" inputmode="numeric" value="${m && m.price != null ? m.price : ''}" placeholder="${g.price}">
+      </details>
+      ${isNew ? '' : '<button class="btn danger block" style="margin-top:18px;" id="mDel">ลบรุ่นนี้</button>'}`,
+    footer: isNew
+      ? `<button class="btn ghost" id="mSaveNext">บันทึก + รุ่นต่อไป</button><button class="btn" id="mSave">บันทึก</button>`
+      : `<button class="btn ghost" data-act="sheet-close">ยกเลิก</button><button class="btn" id="mSave">บันทึก</button>`,
+    mount(){
+      bindCombo('mBrand');
+      const paint = () => {
+        $('#szChips').innerHTML = list().map(s => `<button class="chip sz ${s in draft ? 'on' : ''}" data-s="${esc(s)}">${esc(s)}</button>`).join('');
+        const keys = Object.keys(draft).sort((a, b) => parseFloat(a) - parseFloat(b));
+        $('#szRows').innerHTML = keys.length ? keys.map(s => `<div class="sel-row"><div class="sn">${esc(s)}</div><div class="grow mut">จำนวน (คู่)</div>
+          <div class="step"><button data-d="-1" data-s="${esc(s)}">−</button><input inputmode="numeric" data-q="${esc(s)}" value="${draft[s]}"><button data-d="1" data-s="${esc(s)}">+</button></div>
+          <button class="sh-x" data-rm="${esc(s)}">✕</button></div>`).join('') : '<div class="mut" style="padding:6px 2px;">ยังไม่ได้เลือกเบอร์</div>';
+      };
+      paint();
+      $('#szChips').onclick = e => { const b = e.target.closest('[data-s]'); if(!b) return; const s = b.dataset.s; if(s in draft) delete draft[s]; else draft[s] = 1; paint(); };
+      $('#szRows').onclick = e => {
+        const st = e.target.closest('button[data-d]'); if(st){ const s = st.dataset.s; draft[s] = Math.max(0, (draft[s] || 0) + (+st.dataset.d)); paint(); return; }
+        const rm = e.target.closest('[data-rm]'); if(rm){ delete draft[rm.dataset.rm]; paint(); }
+      };
+      $('#szRows').onchange = e => { const q = e.target.dataset.q; if(q != null){ draft[q] = Math.max(0, parseInt(e.target.value) || 0); paint(); } };
+      $('#szAdd').onclick = () => {
+        const v = $('#szOther').value.trim().replace(/,/g, '.'); if(!v) return;
+        if(v.length > 8) return toast('เบอร์ยาวเกินไป');
+        if(!list().includes(v)) extra.push(v);
+        if(!(v in draft)) draft[v] = 1; $('#szOther').value = ''; paint();
+      };
+      const paintImg = () => { $('#mImg').innerHTML = img ? `<img src="${img}">` : '📷'; $('#mPick').textContent = img ? 'เปลี่ยนรูป' : 'ถ่าย / เลือกรูปรุ่นนี้'; $('#mNoImg').style.display = img ? '' : 'none'; };
+      const pick = async () => { const f = await pickOne(); if(!f) return; try{ img = await compressImage(f); paintImg(); }catch(e){ toast(e.message); } };
+      $('#mImg').onclick = pick; $('#mPick').onclick = pick; $('#mNoImg').onclick = () => { img = ''; paintImg(); };
+
+      const commit = (next) => {
+        const brand = comboVal('mBrand'), code = $('#mCode').value.trim();
+        if(!brand || !code) return toast('เลือก/ใส่ยี่ห้อและรหัสรุ่นให้ครบ');
+        if(g.models.some(x => x.brand.toLowerCase() === brand.toLowerCase() && x.code.toLowerCase() === code.toLowerCase() && (!m || x.id !== m.id))) return toast('กลุ่มนี้มีรุ่นนี้แล้ว');
+        if(!img) return toast('ใส่รูปของรุ่นนี้ก่อน (บังคับทุกรุ่น)');
+        const sizes = Object.keys(draft).map(s => ({ size: s, qty: draft[s] }));
+        if(!sizes.length) return toast('เลือกเบอร์อย่างน้อย 1 เบอร์');
+        const pv = $('#mPrice').value.trim(); const price = (pv === '' || +pv === +g.price) ? null : Math.max(0, +pv || 0);
+        if(m){ m.brand = brand; m.code = code; m.sizes = sizes; m.price = price; m.image = img; }
+        else g.models.push({ id: uid(), brand, code, price, image: img, sizes });
+        window._lastBrand = brand; save();
+        if(next && !m){ render(); toast(`เพิ่ม ${brand} ${code} แล้ว (${g.models.length} รุ่น)`); modelSheet(g, null); setTimeout(() => $('#mCode').focus(), 260); }
+        else { closeSheet(); render(); toast(m ? 'บันทึกแล้ว' : `เพิ่ม ${brand} ${code} แล้ว`); }
+      };
+      $('#mSave').onclick = () => commit(false);
+      if(isNew) $('#mSaveNext').onclick = () => commit(true);
+      else $('#mDel').onclick = () => {
+        if(!confirm(`ลบรุ่น ${m.brand} ${m.code} จริงไหม?`)) return;
+        g.models = g.models.filter(x => x.id !== m.id); save(); closeSheet(); render(); toast('ลบแล้ว');
+      };
+    }
+  });
+}
+
+/* ============ ส่งออก ============ */
+function productRows(){
+  const rows = [];
+  state.groups.forEach(g => g.models.forEach(m => sortSizes(m.sizes).forEach(s => rows.push({
+    id: 'p_' + uid(), category: g.category, brand: m.brand, code: m.code, name: g.category, model: '', color: g.color, size: String(s.size),
+    barcode: '', sku: '', costPrice: 0, price: mPrice(g, m), stock: +s.qty || 0, image: m.image || g.image || '', gender: g.gender || (isKid(g) ? 'เด็ก' : '')
+  }))));
+  return rows;
+}
+function download(name, mime, text){
+  const blob = new Blob([text], { type: mime });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('บันทึกไฟล์ ' + name);
+}
+function exportSheet(){
+  const rows = productRows(); const ts = new Date().toISOString().slice(0, 10);
+  openSheet({
+    title: 'ส่งออก / สำรองข้อมูล',
+    body: `<div class="hint">ตอนนี้หน้านี้ยังไม่เชื่อมกับ index / stocktake / sell — ข้อมูลอยู่ในเครื่องนี้เท่านั้น มี <b>${rows.length} รายการ</b> (รุ่น × สี × เบอร์)</div>
+      <button class="btn block" id="xJson" ${rows.length ? '' : 'disabled'}>⤓ products.json (รูปแบบเดียวกับตาราง products)</button>
+      <button class="btn soft block" style="margin-top:10px;" id="xCsv" ${rows.length ? '' : 'disabled'}>⤓ products.csv (เปิดใน Excel — ไม่มีรูป)</button>
+      <div class="sec">สำรอง / กู้คืน<span class="ln"></span></div>
+      <button class="btn ghost block" id="xBackup">⤓ สำรองทั้งหมด (backup.json)</button>
+      <button class="btn ghost block" style="margin-top:10px;" id="xRestore">⤒ กู้คืนจากไฟล์สำรอง</button>
+      <button class="btn danger block" style="margin-top:22px;" id="xClear">ล้างข้อมูลทั้งหมดในเครื่องนี้</button>`,
+    mount(){
+      $('#xJson').onclick = () => download(`products_${ts}.json`, 'application/json', JSON.stringify(rows, null, 1));
+      $('#xCsv').onclick = () => {
+        const head = ['ประเภท','เพศ','ยี่ห้อ','รหัส','สี','เบอร์','จำนวน','ราคา'];
+        const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+        download(`products_${ts}.csv`, 'text/csv;charset=utf-8', '﻿' + [head.map(q).join(',')].concat(rows.map(r => [r.category, r.gender, r.brand, r.code, r.color, r.size, r.stock, r.price].map(q).join(','))).join('\r\n'));
+      };
+      $('#xBackup').onclick = () => download(`addproduct_backup_${ts}.json`, 'application/json', JSON.stringify({ app: 'vns-addproduct', v: 2, state }));
+      $('#xRestore').onclick = () => {
+        const f = $('#fileImport'); f.value = '';
+        f.onchange = async () => {
+          const file = f.files[0]; if(!file) return;
+          try{
+            const d = JSON.parse(await file.text());
+            if(!d || d.app !== 'vns-addproduct' || !d.state) throw 0;
+            const st = Array.isArray(d.state.groups) ? d.state : (Array.isArray(d.state.models) ? migrate(d.state) : null);
+            if(!st) throw 0;
+            if(!confirm('ข้อมูลในเครื่องนี้จะถูกแทนที่ด้วยไฟล์สำรอง ทำต่อไหม?')) return;
+            state = st; if(!state.opts) state.opts = { categories: [], colors: [] }; save(); closeSheet(); go(''); render(); toast('กู้คืนแล้ว');
+          }catch(e){ toast('ไฟล์ไม่ใช่ไฟล์สำรองของหน้านี้'); }
+        };
+        f.click();
+      };
+      $('#xClear').onclick = () => {
+        if(!confirm('ล้างข้อมูลทั้งหมดจริงไหม? ถ้ายังไม่ได้ส่งออก/สำรอง จะกู้คืนไม่ได้')) return;
+        state = { v: 2, groups: [], opts: { categories: [], colors: [] } }; save(); closeSheet(); go(''); render(); toast('ล้างแล้ว');
+      };
+    }
+  });
+}
+
+/* ============ ส่งขึ้นระบบ (Supabase) ============ */
+const modelReady = m => !m.sent && !!m.image && m.sizes.length > 0 && m.sizes.every(z => z.pid);
+const pendingSend = () => state.groups.flatMap(g => g.models.filter(m => !m.sent && m.image && m.sizes.length > 0));
+function sanitizeKeyPart(str){
+  str = String(str || '').trim();
+  let ascii = str.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  if(!ascii){ let h = 0; for(let i = 0; i < str.length; i++){ h = ((h << 5) - h + str.charCodeAt(i)) | 0; } ascii = 'th' + Math.abs(h).toString(36); }
+  return ascii;
+}
+const imageKey = (brand, code, color) => `${sanitizeKeyPart(brand)}_${sanitizeKeyPart(code)}_${sanitizeKeyPart(color)}.jpg`;   // รูปแบบเดียวกับ index.html
+function sendSheet(){
+  const list = []; state.groups.forEach(g => g.models.forEach(m => { if(!m.sent && m.image && m.sizes.length) list.push({ g, m }); }));
+  const incomplete = state.groups.reduce((a, g) => a + g.models.filter(m => !m.sent && !(m.image && m.sizes.length)).length, 0);
+  const skuN = list.reduce((a, x) => a + x.m.sizes.length, 0), pairs = list.reduce((a, x) => a + x.m.sizes.reduce((b, z) => b + (+z.qty || 0), 0), 0);
+  let loc = '';
+  openSheet({
+    title: 'ส่งสินค้าขึ้นระบบ',
+    body: `<div class="hint">ส่ง <b>${list.length} รุ่น</b> · ${skuN} รายการ · ${fmt(pairs)} คู่ เข้าระบบกลางที่ index / stocktake / sell ใช้ร่วมกัน${incomplete ? `<br>ข้าม ${incomplete} รุ่นที่ยังไม่มีรูปหรือยังไม่ใส่เบอร์` : ''}</div>
+      <label class="f" style="margin-top:0;">สต็อกที่ใส่ไป รับเข้าที่ไหน?</label>
+      <div class="chips" id="sLoc"><button class="chip" data-l="home">🏠 บ้าน</button><button class="chip" data-l="market">🏪 ตลาด</button></div>
+      <div class="mut" style="margin-top:8px;">ราคา/รูป/เบอร์ตามที่กรอก · ต้นทุนเป็น 0 (เจ้าของใส่ภายหลังใน index) · สินค้าที่มีในระบบแล้ว (ยี่ห้อ+รหัส+สี+เบอร์ตรงกัน) จะถูกข้าม ไม่ทับของเดิม</div>
+      <div class="prog" id="sProg" style="display:none;"><i></i></div><div class="mut" id="sMsg" style="margin-top:8px;"></div>`,
+    footer: `<button class="btn ghost" data-act="sheet-close" id="sCancel">ยกเลิก</button><button class="btn" id="sGo">☁ ส่งเลย</button>`,
+    mount(){
+      $('#sLoc').onclick = e => { const b = e.target.closest('[data-l]'); if(!b) return; loc = b.dataset.l; [...$('#sLoc').children].forEach(x => x.classList.toggle('on', x === b)); };
+      $('#sGo').onclick = async () => {
+        if(!loc) return toast('เลือกก่อนว่ารับเข้า บ้าน หรือ ตลาด');
+        $('#sGo').disabled = true; $('#sCancel').disabled = true; $('#sProg').style.display = 'block';
+        try{ const res = await doSend(list, loc, (done, total, msg) => { $('#sProg').firstElementChild.style.width = Math.round(done / total * 100) + '%'; $('#sMsg').textContent = msg; });
+          closeSheet(); render(); toast(`ส่งแล้ว ${res.ok} รุ่น${res.skipped ? ` (ข้าม ${res.skipped} รายการที่มีในระบบแล้ว)` : ''}${res.failed ? ` · ไม่สำเร็จ ${res.failed} รุ่น` : ''}`);
+        }catch(err){
+          $('#sMsg').innerHTML = `<span style="color:var(--warn);font-weight:600;">${esc(err.message || err)}</span>`;
+          $('#sGo').disabled = false; $('#sCancel').disabled = false; $('#sGo').textContent = 'ลองส่งใหม่'; render();
+        }
+      };
+    }
+  });
+}
+async function doSend(list, loc, progress){
+  if(!sb) throw new Error('ยังไม่ได้เชื่อมระบบ');
+  const { data: ownerId, error: oe } = await sb.rpc('pos_owner');
+  if(oe || !ownerId) throw new Error('ไม่พบเจ้าของร้านของบัญชีนี้ (ยังไม่ได้ผูกพนักงาน?)');
+  let ok = 0, failed = 0, skipped = 0; const total = list.length; let done = 0; let lastErr = '';
+  for(const { g, m } of list){
+    progress(done, total, `กำลังส่ง ${m.brand} ${m.code} (${g.color})…`);
+    try{
+      // 1) อัปโหลดรูปรุ่น
+      const blob = await (await fetch(m.image)).blob();
+      const key = `${ownerId}/${imageKey(m.brand, m.code, g.color)}`;
+      const up = await sb.storage.from(PRODUCT_IMAGE_BUCKET).upload(key, blob, { upsert: true, contentType: 'image/jpeg' });
+      if(up.error) throw new Error('อัปโหลดรูปไม่สำเร็จ: ' + up.error.message);
+      const imageUrl = sb.storage.from(PRODUCT_IMAGE_BUCKET).getPublicUrl(key).data.publicUrl + '?v=' + Date.now();
+      // 2) ส่งแถวสินค้า (id คงที่ต่อเบอร์ ส่งซ้ำไม่ซ้อน)
+      m.sizes.forEach(z => { if(!z.pid) z.pid = 'p_' + uid(); });
+      const rows = m.sizes.map(z => ({ id: z.pid, category: g.category, brand: m.brand, code: m.code, name: g.category, model: '', color: g.color, size: String(z.size),
+        barcode: '', sku: '', price: mPrice(g, m), stock: +z.qty || 0, location: loc, image_url: imageUrl, gender: g.gender || (isKid(g) ? 'เด็ก' : '') }));
+      const { data, error } = await sb.rpc('pos_add_products', { rows });
+      if(error) throw new Error(/pos_add_products/.test(error.message) && /not find|does not exist/.test(error.message) ? 'ยังไม่ได้รัน add_product.sql ใน Supabase' : error.message);
+      skipped += (data.skipped || []).length;
+      m.sent = true; m.sentAt = new Date().toISOString(); ok++; save();
+    }catch(e){ failed++; lastErr = e.message || String(e); if(/ยังไม่ได้รัน|NOT_LOGGED_IN|JWT/.test(lastErr)) throw new Error(lastErr); }
+    done++; progress(done, total, '');
+  }
+  if(failed && !ok) throw new Error(lastErr || 'ส่งไม่สำเร็จ');
+  return { ok, failed, skipped };
+}
+async function doLogin(){
+  const email = ($('#lEmail').value || '').trim(), pw = $('#lPw').value || '';
+  if(!email || !pw){ loginErr = 'กรอกอีเมลและรหัสผ่านก่อน'; render(); return; }
+  loginBusy = true; loginErr = ''; render(); $('#lEmail').value = email;
+  const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+  loginBusy = false;
+  if(error){ loginErr = 'อีเมลหรือรหัสผ่านไม่ถูกต้อง'; render(); }
+}
+async function doLogout(){
+  const n = pendingSend().length;
+  if(!confirm(`${n ? `มี ${n} รุ่นที่ยังไม่ได้ส่งขึ้นระบบ (เก็บไว้ในเครื่องนี้ ไม่หาย)\n\n` : ''}ออกจากระบบ / สลับบัญชี ใช่ไหม?`)) return;
+  await sb.auth.signOut(); userEmail = null; go(''); render();
+}
+
+/* ============ events ============ */
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-act]'); if(!el) return;
+  const act = el.dataset.act, id = el.dataset.id; const r = route();
+  if(act === 'go') go(el.dataset.to);
+  else if(act === 'login') doLogin();
+  else if(act === 'reload') location.reload();
+  else if(act === 'logout') doLogout();
+  else if(act === 'send') sendSheet();
+  else if(act === 'model-sent') toast('ส่งขึ้นระบบแล้ว — แก้ไขต่อที่ stocktake / index');
+  else if(act === 'sheet-close') closeSheet();
+  else if(act === 'export') exportSheet();
+  else if(act === 'group-new') groupSheet(null);
+  else if(act === 'group-edit') groupSheet(groupById(id));
+  else if(act === 'group-photo'){
+    const g = groupById(id); const f = await pickOne(); if(!f) return;
+    try{ g.image = await compressImage(f); save(); render(); toast('เปลี่ยนรูปแล้ว'); }catch(err){ toast(err.message); }
+  }
+  else if(act === 'group-del'){
+    e.stopPropagation(); const g = groupById(id);
+    if(confirm(`ลบกลุ่ม ${g.category} · ${gLabel(g)} · ${g.color} (${g.models.length} รุ่น)?${g.models.some(m => m.sent) ? '\n(รุ่นที่ส่งขึ้นระบบแล้ว ลบเฉพาะในเครื่องนี้ ไม่ลบในระบบ)' : ''}`)){ state.groups = state.groups.filter(x => x.id !== id); save(); render(); toast('ลบแล้ว'); }
+  }
+  else if(act === 'model-del'){
+    e.stopPropagation(); const g = groupById(r.id), m = g.models.find(x => x.id === id);
+    if(confirm(`ลบรุ่น ${m.brand} ${m.code}?`)){ g.models = g.models.filter(x => x.id !== id); save(); render(); toast('ลบแล้ว'); }
+  }
+  else if(act === 'model-new') modelSheet(groupById(id), null);
+  else if(act === 'model-edit'){ const g = groupById(r.id); modelSheet(g, g.models.find(m => m.id === id)); }
+});
+
+document.addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.id === 'lPw') doLogin(); });
+/* ============ start ============ */
+(async function(){
+  const s = await idbGet('state');
+  if(s && Array.isArray(s.groups)) { state = s; if(!state.opts) state.opts = { categories: [], colors: [] }; }
+  else if(s && Array.isArray(s.models)){ state = migrate(s); save(); }
+  if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  // รอไลบรารี supabase โหลด (สูงสุด ~6 วินาที) แล้วเช็คว่าล็อกอินค้างไว้ไหม
+  for(let i = 0; i < 30 && !window.supabase; i++) await new Promise(r => setTimeout(r, 200));
+  if(initSb()){ try{ const { data } = await sb.auth.getSession(); userEmail = data.session ? data.session.user.email : null; }catch(e){} }
+  authReady = true;
+  render();
+})();
+</script>
+</body>
+</html>
