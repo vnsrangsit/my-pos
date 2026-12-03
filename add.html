@@ -494,11 +494,56 @@ function download(name, mime, text){
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   toast('บันทึกไฟล์ ' + name);
 }
+/* ZIP แบบไม่บีบอัด (รูป jpg บีบอยู่แล้ว) — ไม่พึ่งไลบรารีภายนอก ชื่อไฟล์ภาษาไทยได้ (UTF-8) */
+const CRC_T = (() => { const t = new Uint32Array(256); for(let n = 0; n < 256; n++){ let c = n; for(let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u8 => { let c = 0xFFFFFFFF; for(let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function makeZip(files){   // files: [{name, data:Uint8Array}]
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  const d = new Date(), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)), dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate());
+  files.forEach(f => {
+    const nm = enc.encode(f.name), crc = crc32(f.data), sz = f.data.length;
+    const lh = new DataView(new ArrayBuffer(30)); lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true); lh.setUint16(10, dt, true); lh.setUint16(12, dd, true); lh.setUint32(14, crc, true); lh.setUint32(18, sz, true); lh.setUint32(22, sz, true); lh.setUint16(26, nm.length, true); lh.setUint16(28, 0, true);
+    parts.push(new Uint8Array(lh.buffer), nm, f.data);
+    const ch = new DataView(new ArrayBuffer(46)); ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true); ch.setUint16(12, dt, true); ch.setUint16(14, dd, true); ch.setUint32(16, crc, true); ch.setUint32(20, sz, true); ch.setUint32(24, sz, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+    cen.push(new Uint8Array(ch.buffer), nm);
+    off += 30 + nm.length + sz;
+  });
+  const cenLen = cen.reduce((a, b) => a + b.length, 0);
+  const end = new DataView(new ArrayBuffer(22)); end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, cenLen, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, new Uint8Array(end.buffer)], { type: 'application/zip' });
+}
+const safeName = t => String(t || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim() || '_';
+async function downloadImagesZip(btn){
+  const items = [];
+  state.groups.forEach(g => g.models.forEach(m => { if(m.image) items.push({ g, m }); }));
+  if(!items.length){ toast('ยังไม่มีรูป'); return; }
+  const label = btn.textContent; btn.disabled = true;
+  const files = [], used = new Set(); let fail = 0;
+  for(let i = 0; i < items.length; i++){
+    btn.textContent = `กำลังรวมรูป ${i + 1}/${items.length}…`;
+    const { g, m } = items[i];
+    try{
+      const r = await fetch(m.image); if(!r.ok) throw 0;
+      const data = new Uint8Array(await r.arrayBuffer());
+      const dir = safeName(`${g.category}${g.gender ? ' ' + g.gender : ''}_${g.color}`);
+      let name = `${dir}/${safeName(m.brand + '_' + m.code + '_' + g.color)}`, n = name, k = 2;
+      while(used.has(n)) n = name + '_' + (k++);
+      used.add(n); files.push({ name: n + '.jpg', data });
+    }catch(e){ fail++; }
+  }
+  btn.textContent = label; btn.disabled = false;
+  if(!files.length){ toast('ดาวน์โหลดรูปไม่สำเร็จ — ตรวจอินเทอร์เน็ตแล้วลองใหม่'); return; }
+  const blob = makeZip(files), a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `รูปสินค้า_${new Date().toISOString().slice(0, 10)}.zip`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+  toast(`บันทึกรูป ${files.length} ไฟล์` + (fail ? ` (พลาด ${fail})` : ''));
+}
 function exportSheet(){
   const rows = productRows(); const ts = new Date().toISOString().slice(0, 10);
   openSheet({
     title: 'ส่งออก / สำรองข้อมูล',
-    body: `<div class="hint">ตอนนี้หน้านี้ยังไม่เชื่อมกับ index / stocktake / sell — ข้อมูลอยู่ในเครื่องนี้เท่านั้น มี <b>${rows.length} รายการ</b> (รุ่น × สี × เบอร์)</div>
+    body: `<div class="hint">รายการค้างซิงก์ข้ามเครื่องอัตโนมัติ · มี <b>${rows.length} รายการ</b> (รุ่น × สี × เบอร์)</div>
+      <button class="btn block" id="xImg" style="margin-bottom:10px;">⤓ ดาวน์โหลดรูปทั้งหมด (.zip)</button>
       <button class="btn block" id="xJson" ${rows.length ? '' : 'disabled'}>⤓ products.json (รูปแบบเดียวกับตาราง products)</button>
       <button class="btn soft block" style="margin-top:10px;" id="xCsv" ${rows.length ? '' : 'disabled'}>⤓ products.csv (เปิดใน Excel — ไม่มีรูป)</button>
       <div class="sec">สำรอง / กู้คืน<span class="ln"></span></div>
@@ -506,6 +551,7 @@ function exportSheet(){
       <button class="btn ghost block" style="margin-top:10px;" id="xRestore">⤒ กู้คืนจากไฟล์สำรอง</button>
       <button class="btn danger block" style="margin-top:22px;" id="xClear">ล้างข้อมูลทั้งหมดในเครื่องนี้</button>`,
     mount(){
+      $('#xImg').onclick = e => downloadImagesZip(e.currentTarget);
       $('#xJson').onclick = () => download(`products_${ts}.json`, 'application/json', JSON.stringify(rows, null, 1));
       $('#xCsv').onclick = () => {
         const head = ['ประเภท','เพศ','ยี่ห้อ','รหัส','สี','เบอร์','จำนวน','ราคา'];
